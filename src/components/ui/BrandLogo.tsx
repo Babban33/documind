@@ -1,23 +1,27 @@
 interface BrandLogoProps {
-  size?: "sm" | "md";
+  size?: "sm" | "md" | "lg";
 }
 
+const SIZE_MAP = {
+  sm: { box: "w-7 h-7", svg: 15, text: "text-title-md" },
+  md: { box: "w-8 h-8", svg: 18, text: "text-title-md" },
+  lg: { box: "w-9 h-9", svg: 20, text: "text-title-lg" },
+} as const;
+
 /**
- * DocuMind brand mark and wordmark shared across header and footer.
+ * DocuMind brand mark and wordmark shared across marketing and auth views.
  */
 export function BrandLogo({ size = "md" }: BrandLogoProps) {
-  const isSmall = size === "sm";
-  const boxSizeClass = isSmall ? "w-7 h-7" : "w-8 h-8";
-  const svgSize = isSmall ? 15 : 18;
+  const config = SIZE_MAP[size];
 
   return (
     <span className="inline-flex items-center gap-sm">
       <span
-        className={`${boxSizeClass} rounded-base bg-primary flex items-center justify-center text-on-primary shrink-0`}
+        className={`${config.box} rounded-base bg-primary flex items-center justify-center text-on-primary shrink-0`}
       >
         <svg
-          width={svgSize}
-          height={svgSize}
+          width={config.svg}
+          height={config.svg}
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -31,7 +35,9 @@ export function BrandLogo({ size = "md" }: BrandLogoProps) {
           <path d="M9 15l2 2 4-4" />
         </svg>
       </span>
-      <span className="font-title text-title-md text-on-surface">DocuMind</span>
+      <span className={`font-title ${config.text} text-on-surface`}>
+        DocuMind
+      </span>
     </span>
   );
 }
