@@ -8,6 +8,16 @@ const shared = resolve(import.meta.dirname, 'src/shared');
 export default defineConfig({
   main: {
     resolve: { alias: { '@shared': shared } },
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve(import.meta.dirname, 'src/main/index.ts'),
+          core: resolve(import.meta.dirname, 'src/core/index.ts'),
+          parser: resolve(import.meta.dirname, 'src/parser/index.ts'),
+          ai: resolve(import.meta.dirname, 'src/ai/index.ts'),
+        },
+      },
+    },
   },
   preload: {
     resolve: { alias: { '@shared': shared } },
