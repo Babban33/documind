@@ -2,7 +2,12 @@ import { join } from 'node:path';
 import { AppError } from '../shared/errors';
 import { isNetworkBlocked } from '../node-shared/network-probe';
 import type { RpcPeer, ServiceHandlers } from '../node-shared/rpc';
-import type { CoreService, HostService, WorkerService } from '../node-shared/services';
+import type {
+  CoreService,
+  HostService,
+  ParserService,
+  WorkerService,
+} from '../node-shared/services';
 import { startBackgroundProcess } from '../node-shared/worker-process';
 import { openDatabase } from './db/database';
 import { ContentStore } from './db/content-store';
@@ -11,6 +16,7 @@ import { Extraction } from './library/extraction';
 import { FolderScanner } from './library/folder-scanner';
 import { Importer } from './library/importer';
 import { Library } from './library/library';
+import { DocumentViewer } from './library/viewer';
 import { SettingsStore } from './settings';
 import { Workers } from './workers';
 
@@ -41,6 +47,17 @@ const extraction = new Extraction({
   store,
   parsers: { get: (name) => workers.get(name), stop: (name) => workers.stop(name) },
   onExtracted: () => undefined,
+});
+
+const viewer = new DocumentViewer({
+  db,
+  store,
+  library,
+  copiesFolder: join(config.dataFolder, 'opened'),
+  parser: {
+    call: async (method, input) => (await workers.get<ParserService>('viewer')).call(method, input),
+    stop: () => workers.stop('viewer'),
+  },
 });
 
 const notifyInterval = 250;
@@ -111,6 +128,14 @@ const handlers: ServiceHandlers<CoreService> = {
     queue.add({ kind: 'cleanup', key: 'cleanup' });
   },
   'documents.reprocess': ({ documentIds }) => importer.reprocess(documentIds),
+
+  'viewer.open': ({ documentId, versionNumber, target }) =>
+    viewer.open(documentId, versionNumber, target),
+  'viewer.segments': ({ offset, limit, ...version }) => viewer.segments(version, offset, limit),
+  'viewer.page': ({ page, width, ...version }) => viewer.page(version, page, width),
+  'viewer.cells': ({ documentId, versionNumber, ...range }) =>
+    viewer.cells({ documentId, versionNumber }, range),
+  exportCopy: (version) => viewer.exportCopy(version),
 };
 
 onConnect((peer, port) => {
@@ -118,6 +143,7 @@ onConnect((peer, port) => {
     host = createPeer<HostService>(port, handlers);
     settings.watch(({ theme }) => void getHost().call('setTheme', { theme }));
     queue.add({ kind: 'cleanup', key: 'cleanup' });
+    void viewer.prepare();
     void store.prepare().then(() => queue.start());
   } else if (peer !== 'core') {
     workers.connected(peer, port);

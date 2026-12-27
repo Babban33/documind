@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { type Canvas, createCanvas } from '@napi-rs/canvas';
 import {
   getDocument,
   OPS,
@@ -79,6 +80,29 @@ export const extractPdf: Extractor = async (path, { emit, signal }) => {
     await document.loadingTask.destroy();
   }
 };
+
+const maximumPixels = 16_000_000;
+
+/** Draws a page with the given width in pixels, or less if the page is extremely long. */
+export async function drawPdfPage(
+  document: PDFDocumentProxy,
+  pageNumber: number,
+  width: number,
+): Promise<Canvas> {
+  if (pageNumber > document.numPages) throw new AppError('NOT_FOUND');
+  const page = await document.getPage(pageNumber);
+  const { width: pageWidth, height: pageHeight } = page.getViewport({ scale: 1 });
+  const scale = Math.min(width / pageWidth, Math.sqrt(maximumPixels / (pageWidth * pageHeight)));
+  const viewport = page.getViewport({ scale });
+  const canvas = createCanvas(
+    Math.max(1, Math.floor(viewport.width)),
+    Math.max(1, Math.floor(viewport.height)),
+  );
+  // The library offers the part of a browser canvas that pdf.js uses.
+  await page.render({ canvas: canvas as never, viewport }).promise;
+  page.cleanup();
+  return canvas;
+}
 
 /** Whether a page has enough readable text. Some fonts give only meaningless characters. */
 export function isUsable(text: string): boolean {

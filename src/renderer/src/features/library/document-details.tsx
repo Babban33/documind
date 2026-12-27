@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { DocumentDetails as Details } from '@shared/domain/library';
+import { useNavigation } from '../../app/navigation';
 import { Button, IconButton } from '../../components/button';
 import { ErrorState } from '../../components/states';
 import { formatDateAndTime, formatNumber, formatSize } from '../../lib/format';
@@ -15,6 +16,7 @@ interface DocumentDetailsProps {
 }
 
 export function DocumentDetails({ documentId, actions, onClose }: DocumentDetailsProps) {
+  const { navigate } = useNavigation();
   const { data: document, error } = useDocument(documentId);
 
   return (
@@ -50,6 +52,14 @@ export function DocumentDetails({ documentId, actions, onClose }: DocumentDetail
             ))}
           </dl>
           <div className="flex flex-wrap gap-2">
+            {document.versionNumber > 0 && (
+              <Button
+                variant="primary"
+                onClick={() => navigate({ area: 'document', documentId: document.id })}
+              >
+                Open
+              </Button>
+            )}
             <Button onClick={() => actions.reprocess([document.id])}>Process again</Button>
             <Button
               variant="danger"

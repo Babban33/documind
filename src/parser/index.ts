@@ -8,14 +8,13 @@ import type { Extractor } from './extractor';
 
 const { config, onConnect, createPeer } = startBackgroundProcess('parser');
 
+// pdf.js treats every Electron process except the main one as a browser page. This process has no
+// page, so it needs the behaviour for Node.
+Object.defineProperty(process, 'type', { value: undefined });
+
 /** Loads each reader when a document first needs it. */
 const extractors: Partial<Record<DocumentType, () => Promise<Extractor>>> = {
-  pdf: async () => {
-    // pdf.js treats every Electron process except the main one as a browser page. This process
-    // has no page, so it needs the behaviour for Node.
-    Object.defineProperty(process, 'type', { value: undefined });
-    return (await import('./pdf')).extractPdf;
-  },
+  pdf: async () => (await import('./pdf')).extractPdf,
   docx: async () => (await import('./docx')).extractDocx,
   xlsx: async () => (await import('./sheet')).extractWorkbook,
   xls: async () => (await import('./sheet')).extractWorkbook,
@@ -26,6 +25,8 @@ const extractors: Partial<Record<DocumentType, () => Promise<Extractor>>> = {
 
 const handlers: ServiceHandlers<ParserService> = {
   isNetworkBlocked: () => isNetworkBlocked(),
+  drawPage: async (input) => (await import('./viewer')).drawPage(input),
+  readCells: async (input) => (await import('./viewer')).readCells(input),
   extract: async ({ path, name, type }, { signal, emit }) => {
     const load = extractors[type];
     if (!load) throw new AppError('UNSUPPORTED_TYPE');

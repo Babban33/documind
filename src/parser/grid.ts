@@ -1,3 +1,4 @@
+import { columnName } from '../shared/domain/cells';
 import type { CellValue, TableColumn } from '../shared/domain/documents';
 import type { ExtractedRow, ExtractedSegment } from '../shared/domain/extraction';
 import type { SourceLocation } from '../shared/domain/location';
@@ -22,11 +23,6 @@ const rowsToCheckForHeader = 20;
 const rowsInSegment = 20;
 const segmentLength = 1800;
 const rowsInPart = 500;
-
-export function columnName(index: number): string {
-  const rest = Math.floor(index / 26);
-  return (rest > 0 ? columnName(rest - 1) : '') + String.fromCharCode(65 + (index % 26));
-}
 
 const cellsOf = (row: Grid[number] | undefined) => (row ?? []).filter((cell) => cell !== undefined);
 

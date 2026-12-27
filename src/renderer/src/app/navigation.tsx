@@ -1,14 +1,21 @@
 import { createContext, type ReactNode, use, useMemo, useState } from 'react';
 import type { SourceLocation } from '@shared/domain/location';
 
+export interface SourceTarget {
+  location: SourceLocation;
+  excerpt: string;
+}
+
 export type Route =
   | { area: 'home' }
   | { area: 'library'; folderId?: number }
   | {
       area: 'document';
       documentId: number;
+      /** The newest version if this is missing. */
+      versionNumber?: number;
       /** The passage to show and highlight. */
-      target?: { location: SourceLocation; excerpt: string };
+      target?: SourceTarget;
     }
   | { area: 'chat'; conversationId?: number }
   | { area: 'search'; query?: string }

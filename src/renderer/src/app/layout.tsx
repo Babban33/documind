@@ -16,6 +16,7 @@ import { type Route, useNavigation } from './navigation';
 
 const DashboardPage = lazy(() => import('../features/dashboard/dashboard-page'));
 const LibraryPage = lazy(() => import('../features/library/library-page'));
+const ViewerPage = lazy(() => import('../features/viewer/viewer-page'));
 const ChatPage = lazy(() => import('../features/chat/chat-page'));
 const SearchPage = lazy(() => import('../features/search/search-page'));
 const AnalyticsPage = lazy(() => import('../features/analytics/analytics-page'));
@@ -24,7 +25,7 @@ const SettingsPage = lazy(() => import('../features/settings/settings-page'));
 const pages: Record<Route['area'], ComponentType> = {
   home: DashboardPage,
   library: LibraryPage,
-  document: LibraryPage,
+  document: ViewerPage,
   chat: ChatPage,
   search: SearchPage,
   analytics: AnalyticsPage,

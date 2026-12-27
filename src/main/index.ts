@@ -1,8 +1,9 @@
 import { join } from 'node:path';
 import { APP_NAME } from '@shared/app-info';
 import { supportedExtensions } from '@shared/domain/documents';
+import { AppError } from '@shared/errors';
 import type { Method, ParsedInput } from '@shared/ipc/contract';
-import { app, BrowserWindow, dialog, Menu, nativeTheme, session } from 'electron';
+import { app, BrowserWindow, dialog, Menu, nativeTheme, session, shell } from 'electron';
 import { createLogger, type Logger } from '../node-shared/logger';
 import { blockNetworkAccess } from '../node-shared/network-guard';
 import { isNetworkBlocked } from '../node-shared/network-probe';
@@ -52,6 +53,10 @@ function createMainWindow(supervisor: Supervisor, log: Logger): BrowserWindow {
         properties: ['openDirectory'],
       });
       return canceled ? null : importPaths(filePaths);
+    },
+    'viewer.openExternally': async (version) => {
+      const problem = await shell.openPath(await supervisor.core.call('exportCopy', version));
+      if (problem) throw new AppError('OPEN_FAILED');
     },
   };
   const isHostMethod = (method: Method): method is HostMethod =>
