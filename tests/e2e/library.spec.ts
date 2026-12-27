@@ -1,5 +1,5 @@
 import BetterSqlite3 from 'better-sqlite3';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { choose, expect, launch, test as base } from './application';
@@ -7,7 +7,8 @@ import { choose, expect, launch, test as base } from './application';
 const test = base.extend<{ files: string }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured argument
   files: async ({}, use) => {
-    const parent = await mkdtemp(join(tmpdir(), 'documind-files-'));
+    // Windows can give a short form of the path, which the application replaces with the full one.
+    const parent = await realpath(await mkdtemp(join(tmpdir(), 'documind-files-')));
     const folder = join(parent, 'Company');
     await mkdir(join(folder, 'Finance', '2025'), { recursive: true });
     await mkdir(join(folder, 'Letters'));
