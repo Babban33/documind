@@ -65,7 +65,10 @@ export const extractPdf: Extractor = async (path, { emit, signal }) => {
       try {
         const page = await document.getPage(number);
         segment = { ...segment, ...(await readPage(page)) };
-        if (!isUsable(segment.text) && (await hasImage(page))) pagesToRecognise.push(number);
+        const { text } = segment;
+        if (isMeaningless(text) || (isTooShort(text) && (await hasImage(page)))) {
+          pagesToRecognise.push(number);
+        }
         page.cleanup();
       } catch {
         // One damaged page must not hide the others.
@@ -104,11 +107,15 @@ export async function drawPdfPage(
   return canvas;
 }
 
-/** Whether a page has enough readable text. Some fonts give only meaningless characters. */
-export function isUsable(text: string): boolean {
-  const characters = text.replace(/\s/g, '');
+const withoutSpaces = (text: string) => text.replace(/\s/g, '');
+
+export const isTooShort = (text: string) => withoutSpaces(text).length < minimumCharacters;
+
+/** Some fonts have no information about the characters that their shapes stand for. */
+export function isMeaningless(text: string): boolean {
+  const characters = withoutSpaces(text);
   const unknown = characters.match(/[\ufffd\ue000-\uf8ff]/g)?.length ?? 0;
-  return characters.length >= minimumCharacters && unknown / characters.length < 0.3;
+  return characters.length > 0 && unknown / characters.length >= 0.3;
 }
 
 async function hasImage(page: PDFPageProxy): Promise<boolean> {

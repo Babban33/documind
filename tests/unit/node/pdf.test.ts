@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { extractPdf, isUsable } from '../../../src/parser/pdf';
+import { extractPdf, isMeaningless } from '../../../src/parser/pdf';
 import type { ExtractedSegment } from '../../../src/shared/domain/extraction';
 import { extractWith } from './extract';
 import { buildPdf } from './pdf-builder';
@@ -80,9 +80,10 @@ test('finds pages that need text recognition', async () => {
 });
 
 test('recognises text that has no meaning', () => {
-  expect(isUsable('\ue001\ue002\ue003'.repeat(10))).toBe(false);
-  expect(isUsable('Une phrase tout à fait normale.')).toBe(true);
-  expect(isUsable('これは日本語の文章です。検索できます。')).toBe(true);
+  expect(isMeaningless('\ue001\ue002\ue003'.repeat(10))).toBe(true);
+  expect(isMeaningless('Une phrase tout à fait normale.')).toBe(false);
+  expect(isMeaningless('これは日本語の文章です。検索できます。')).toBe(false);
+  expect(isMeaningless('')).toBe(false);
 });
 
 test.each([
