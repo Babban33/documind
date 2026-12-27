@@ -42,6 +42,8 @@ test('the interface loads everything locally and without policy violations', asy
 }) => {
   const messages: string[] = [];
   window.on('console', (message) => messages.push(message.text()));
+  const addresses: string[] = [];
+  window.on('request', (request) => addresses.push(request.url()));
   await expect(window.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
   // Pages cannot navigate, so the main process reloads the window.
   const loaded = window.waitForEvent('load');
@@ -51,10 +53,7 @@ test('the interface loads everything locally and without policy violations', asy
   await expect(window.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
 
   expect(messages).toEqual([]);
-  const hasFont = `document.fonts.ready.then(() => document.fonts.check('14px "Inter Variable"'))`;
-  expect(await window.evaluate(hasFont)).toBe(true);
-  const sources = await window.evaluate(
-    `performance.getEntriesByType('resource').map((entry) => new URL(entry.name).protocol)`,
-  );
-  expect(new Set(sources as string[])).toEqual(new Set(['app:']));
+  expect(await window.evaluate(`document.fonts.check('14px "Inter Variable"', 'Home')`)).toBe(true);
+  expect(addresses.some((address) => address.endsWith('.woff2'))).toBe(true);
+  expect(addresses.filter((address) => !address.startsWith('app://'))).toEqual([]);
 });
