@@ -86,7 +86,8 @@ test('does not follow links out of the folder, or in circles', async () => {
 });
 
 test('scans 10,000 files without blocking other work for long', async () => {
-  const { db, source, importer } = await setUpLibrary();
+  // Copying is not part of the scan.
+  const { db, source, importer } = await setUpLibrary({ importLimit: 0 });
   for (let folder = 0; folder < 100; folder++) {
     const path = join(source, `folder-${folder}`);
     await mkdir(path);

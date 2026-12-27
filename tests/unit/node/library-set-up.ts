@@ -18,12 +18,14 @@ import { temporaryFolder } from './temporary-folder';
 interface SetUpOptions {
   /** Without parsers, documents wait after they are stored. */
   parsers?: ParserPool;
+  /** Files that are copied at the same time. */
+  importLimit?: number;
   silenceLimitMs?: number;
   cancelLimitMs?: number;
 }
 
 /** A library with a real database and content store, and a folder for the user's files. */
-export async function setUpLibrary({ parsers, ...limits }: SetUpOptions = {}) {
+export async function setUpLibrary({ parsers, importLimit = 1, ...limits }: SetUpOptions = {}) {
   const folder = temporaryFolder();
   const source = join(folder, 'source');
   await mkdir(source);
@@ -47,7 +49,7 @@ export async function setUpLibrary({ parsers, ...limits }: SetUpOptions = {}) {
       ...(extraction ? { extract: extraction.job } : {}),
       cleanup: { lane: 'files', run: () => library.removeUnusedContent() },
     },
-    laneLimit: () => 1,
+    laneLimit: (lane) => (lane === 'files' ? importLimit : 1),
     onChange: () => undefined,
     onUnexpectedError: (_job, error) => {
       throw error;

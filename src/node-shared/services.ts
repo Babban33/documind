@@ -40,7 +40,7 @@ export type WorkerService = {
 
 export type ParserService = WorkerService & {
   extract: {
-    input: { path: string; type: DocumentType };
+    input: { path: string; name: string; type: DocumentType };
     output: ExtractionResult;
     event: ExtractionPart;
   };

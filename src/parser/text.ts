@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import chardet from 'chardet';
 import { type Block, emitGroups, groupBlocks } from './blocks';
-import { cleanText, type Extractor } from './extractor';
+import { cleanText, type ExtractionContext, type Extractor } from './extractor';
 
 /** Reads text in the encoding that it was written in. */
 export function decodeText(content: Buffer): string {
@@ -27,18 +27,18 @@ const toLines = (content: Buffer) => cleanText(decodeText(content)).split(/\r\n|
 export const extractText: Extractor = async (path, context) => {
   const lines = toLines(await readFile(path));
   const blocks = lines.map((text, index) => ({ text, position: index + 1 }));
-  emitLines(blocks, context);
+  await emitLines(blocks, context);
   return { unitCount: null, pagesToRecognise: [] };
 };
 
 /** Keeps the Markdown as it is written. Only the headings are interpreted. */
 export const extractMarkdown: Extractor = async (path, context) => {
-  emitLines(markdownBlocks(toLines(await readFile(path))), context);
+  await emitLines(markdownBlocks(toLines(await readFile(path))), context);
   return { unitCount: null, pagesToRecognise: [] };
 };
 
-function emitLines(blocks: Block[], context: Parameters<Extractor>[1]): void {
-  emitGroups(
+function emitLines(blocks: Block[], context: ExtractionContext): Promise<void> {
+  return emitGroups(
     groupBlocks(blocks),
     blocks.length,
     ({ text, first, last, headings }) => ({

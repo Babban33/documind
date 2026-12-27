@@ -17,17 +17,20 @@ const extractors: Partial<Record<DocumentType, () => Promise<Extractor>>> = {
     return (await import('./pdf')).extractPdf;
   },
   docx: async () => (await import('./docx')).extractDocx,
+  xlsx: async () => (await import('./sheet')).extractWorkbook,
+  xls: async () => (await import('./sheet')).extractWorkbook,
+  csv: async () => (await import('./sheet')).extractCsv,
   txt: async () => (await import('./text')).extractText,
   markdown: async () => (await import('./text')).extractMarkdown,
 };
 
 const handlers: ServiceHandlers<ParserService> = {
   isNetworkBlocked: () => isNetworkBlocked(),
-  extract: async ({ path, type }, { signal, emit }) => {
+  extract: async ({ path, name, type }, { signal, emit }) => {
     const load = extractors[type];
     if (!load) throw new AppError('UNSUPPORTED_TYPE');
     const extract = await load();
-    return extract(path, { signal, emit, resourcesFolder: config.resourcesFolder });
+    return extract(path, { name, signal, emit, resourcesFolder: config.resourcesFolder });
   },
 };
 

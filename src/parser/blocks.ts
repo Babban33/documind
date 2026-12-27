@@ -90,12 +90,12 @@ export function* groupBlocks(blocks: Iterable<Block>, limit = lengthLimit): Gene
 }
 
 /** Sends segments in parts, with progress measured by position. */
-export function emitGroups(
+export async function emitGroups(
   groups: Iterable<BlockGroup>,
   total: number,
   toSegment: (group: BlockGroup) => ExtractedSegment,
   { emit, signal }: ExtractionContext,
-): void {
+): Promise<void> {
   let segments: ExtractedSegment[] = [];
   for (const group of groups) {
     segments.push(toSegment(group));
@@ -103,6 +103,8 @@ export function emitGroups(
     signal.throwIfAborted();
     emit({ progress: group.last / total, segments });
     segments = [];
+    // Lets a cancellation arrive.
+    await new Promise((resolve) => setImmediate(resolve));
   }
   emit({ progress: 1, segments });
 }

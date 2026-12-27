@@ -3,6 +3,8 @@ import type { ExtractionPart, ExtractionResult } from '../shared/domain/extracti
 export interface ExtractionContext {
   signal: AbortSignal;
   emit: (part: ExtractionPart) => void;
+  /** Name of the document. The stored copy has another file name. */
+  name: string;
   /** Folder with the application's own read-only files. */
   resourcesFolder: string;
 }
