@@ -29,6 +29,16 @@ export default defineConfig({
           testTimeout: 120_000,
         },
       },
+      {
+        // Measures speed with large amounts of data. Not part of CI, whose computers differ.
+        test: {
+          name: 'performance',
+          environment: 'node',
+          include: ['tests/performance/**/*.test.ts'],
+          fileParallelism: false,
+          testTimeout: 300_000,
+        },
+      },
     ],
   },
 });

@@ -67,3 +67,19 @@ export function openDatabase({ file, migrationsFolder }: DatabaseOptions): Datab
     throw new AppError('DATABASE_FAILED', { cause: error });
   }
 }
+
+const mappedBytes = 2 ** 31;
+const mappedPages = new WeakMap<Database, number>();
+
+/**
+ * Lets SQLite read the file without copying it, which makes a search through all vectors three
+ * times faster. SQLite only maps the part that exists at that moment, so repeat this after the
+ * file has grown.
+ */
+export function mapFile(db: Database): void {
+  const pages = db.$client.pragma('page_count', { simple: true }) as number;
+  if (pages <= (mappedPages.get(db) ?? 0) * 1.05) return;
+  mappedPages.set(db, pages);
+  db.$client.pragma('mmap_size = 0');
+  db.$client.pragma(`mmap_size = ${mappedBytes}`);
+}

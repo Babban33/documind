@@ -9,12 +9,13 @@ import { chunkSegment } from '../../../src/core/search/chunker';
 type NewDocument = Partial<typeof documents.$inferInsert> & { pages: string[] };
 
 /** A database with documents that are ready for search. */
-export function setUpSearch() {
+export function setUpSearch(file = ':memory:') {
   const db = openDatabase({
-    file: ':memory:',
+    file,
     migrationsFolder: resolve(import.meta.dirname, '../../../drizzle'),
   });
   onTestFinished(() => void db.$client.close());
+
   const library = new Library(db, new ContentStore('unused'));
   let count = 0;
 

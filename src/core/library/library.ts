@@ -192,10 +192,6 @@ export class Library {
       .$dynamic();
   }
 
-  setReady(documentId: number): void {
-    this.#db.update(documents).set({ status: 'ready' }).where(eq(documents.id, documentId)).run();
-  }
-
   /** Deletes documents with their text, search data and versions. */
   remove(documentIds: number[]): void {
     this.#db.delete(documents).where(inArray(documents.id, documentIds)).run();
