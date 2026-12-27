@@ -1,4 +1,4 @@
-import { columnName } from '../shared/domain/cells';
+import { columnName, isEmptyMark } from '../shared/domain/cells';
 import type { CellValue, TableColumn } from '../shared/domain/documents';
 import type { ExtractedRow, ExtractedSegment } from '../shared/domain/extraction';
 import type { SourceLocation } from '../shared/domain/location';
@@ -26,13 +26,25 @@ const rowsInPart = 500;
 
 const cellsOf = (row: Grid[number] | undefined) => (row ?? []).filter((cell) => cell !== undefined);
 
+const isYear = ({ type, value }: GridCell) =>
+  type === 'number' && Number.isInteger(value) && Number(value) >= 1900 && Number(value) <= 2100;
+
+/** Years and dates can be column names, but not above other years, dates or texts. */
+function namesPeriod(cell: GridCell, below: GridCell | undefined): boolean {
+  if (!isYear(cell) && cell.type !== 'date') return false;
+  if (!below || isEmptyMark(below.text)) return true;
+  return below.type === 'number' && !isYear(below);
+}
+
 /** Column names are different texts that fill most of the width of the rows below. */
-function isHeader(row: Grid[number] | undefined, width: number): boolean {
+function isHeader(row: Grid[number] | undefined, width: number, below?: Grid[number]): boolean {
   const cells = cellsOf(row);
   const names = new Set(cells.map(({ text }) => text.toLowerCase()));
   return (
     cells.length >= Math.max(1, width * 0.6) &&
-    cells.every(({ type }) => type === 'text') &&
+    (row ?? []).every(
+      (cell, column) => !cell || cell.type === 'text' || namesPeriod(cell, below?.[column]),
+    ) &&
     names.size === cells.length
   );
 }
@@ -52,7 +64,7 @@ export function findRegions(grid: Grid): Region[] {
     const next = filled[index + 1];
     if (previous === row - 1 || next === undefined) return false;
     const width = cellsOf(grid[next]).length;
-    return width > 1 && isHeader(grid[row], width) && hasValues(grid[next]);
+    return width > 1 && isHeader(grid[row], width, grid[next]) && hasValues(grid[next]);
   });
 
   const regions: Region[] = [];
@@ -65,6 +77,12 @@ export function findRegions(grid: Grid): Region[] {
     if (title.length === 0) regions.push(describeRegion(grid, rows));
   }
   return regions;
+}
+
+/** Takes all rows as one table, for tables whose borders are already known. */
+export function findRegion(grid: Grid): Region | undefined {
+  const rows = [...grid.keys()].filter((row) => cellsOf(grid[row]).length > 0);
+  return rows.length === 0 ? undefined : describeRegion(grid, rows);
 }
 
 /** The most frequent number of filled cells. Titles and damaged rows have other widths. */
@@ -83,7 +101,7 @@ function describeRegion(grid: Grid, rows: number[]): Region {
   const width = typicalWidth(grid, rows);
   const candidate = rows
     .slice(0, rowsToCheckForHeader)
-    .findIndex((row) => isHeader(grid[row], width));
+    .findIndex((row, index) => isHeader(grid[row], width, grid[rows[index + 1] ?? -1]));
   const headerIndex = candidate >= 0 && candidate < rows.length - 1 ? candidate : undefined;
   const headerRow = headerIndex === undefined ? undefined : rows[headerIndex];
 
@@ -111,18 +129,21 @@ interface TypedColumn extends TableColumn {
 
 function describeColumn(grid: Grid, region: Region, column: number): TypedColumn {
   const cells = interpretSlashDates(region.rows.map((row) => grid[row]?.[column]));
-  const present = cells.filter((cell) => cell !== undefined);
-  const count = (type: TableColumn['type']) => present.filter((cell) => cell.type === type).length;
+  const present = cells.filter((cell) => cell !== undefined && !isEmptyMark(cell.text));
+  const count = (type: TableColumn['type']) => present.filter((cell) => cell?.type === type).length;
   const type =
     (['number', 'date', 'boolean'] as const).find(
       (candidate) => present.length > 0 && count(candidate) >= present.length * typeShare,
     ) ?? 'text';
-  const units = new Set(present.filter((cell) => cell.type === 'number').map(({ unit }) => unit));
-  const [unit] = units;
+  const units = new Set(present.flatMap((cell) => (cell?.type === 'number' ? [cell.unit] : [])));
+  const [unit, otherUnit] = [...units].filter((value) => value !== undefined);
+  // Many tables write the currency only in some rows, but 0.5 and 50% are not the same.
+  const hasMixedUnits = otherUnit !== undefined || (unit === '%' && units.size > 1);
   return {
     name: grid[region.headerRow ?? -1]?.[column]?.text ?? `Column ${columnName(column)}`,
     type,
-    ...(type === 'number' && units.size === 1 && unit !== undefined ? { unit } : {}),
+    ...(type === 'number' && unit !== undefined && !hasMixedUnits ? { unit } : {}),
+    ...(type === 'number' && hasMixedUnits ? { hasMixedUnits } : {}),
     // A value that does not fit the column keeps the form that the user wrote.
     cells: cells.map((cell) => {
       if (!cell) return null;
@@ -130,6 +151,22 @@ function describeColumn(grid: Grid, region: Region, column: number): TypedColumn
     }),
   };
 }
+
+export function describeColumns(grid: Grid, region: Region): TypedColumn[] {
+  const columns: TypedColumn[] = [];
+  for (let column = region.firstColumn; column <= region.lastColumn; column++) {
+    columns.push(describeColumn(grid, region, column));
+  }
+  return columns;
+}
+
+/** The description of a column that is stored with its table. */
+export const withoutCells = ({ name, type, unit, hasMixedUnits }: TypedColumn): TableColumn => ({
+  name,
+  type,
+  ...(unit === undefined ? {} : { unit }),
+  ...(hasMixedUnits ? { hasMixedUnits } : {}),
+});
 
 export interface GridOptions {
   /** Name of the sheet. A CSV file has none. */
@@ -158,14 +195,11 @@ export async function emitGrid(
     const introduction = titleSegment(grid, previousEnd, first, sheet);
     previousEnd = last + 1;
 
-    const columns: TypedColumn[] = [];
-    for (let column = region.firstColumn; column <= region.lastColumn; column++) {
-      columns.push(describeColumn(grid, region, column));
-    }
+    const columns = describeColumns(grid, region);
     const table = {
       name: index === 0 ? name : `${name} (${index + 1})`,
       location: locate(first, last, region),
-      columns: columns.map(({ name, type, unit }) => ({ name, type, ...(unit ? { unit } : {}) })),
+      columns: columns.map(withoutCells),
       confirmed: true,
     };
     await sendPart(context, {
@@ -190,7 +224,7 @@ export async function emitGrid(
   }
 }
 
-async function sendPart(
+export async function sendPart(
   { emit, signal }: ExtractionContext,
   part: Parameters<ExtractionContext['emit']>[0],
 ): Promise<void> {

@@ -17,8 +17,10 @@ export interface ExtractedTable {
 }
 
 export interface ExtractedRow {
-  /** Row number in the original sheet. */
+  /** Number of the row, paragraph or line in the document. */
   sourceRow: number | null;
+  /** The text of the row in the document. Sheets do not need it, because their cells have names. */
+  excerpt?: string;
   cells: CellValue[];
 }
 

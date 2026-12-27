@@ -20,6 +20,18 @@ const isoDate = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\
 const swapSeparators = (text: string) =>
   text.replace(/[.,]/g, (mark) => (mark === '.' ? ',' : '.'));
 
+/** Whether numbers are written like "1.234,50". A value such as "1,234" alone does not say so. */
+export function usesDecimalComma(texts: (string | undefined)[]): boolean {
+  const isWritten = (pattern: string) => {
+    const number = new RegExp(`^\\(?-?\\s*${currency}?\\s*${pattern}\\s*(${currency}|%)?\\)?$`);
+    return texts.some((text) => text !== undefined && number.test(text.trim()));
+  };
+  return (
+    isWritten(String.raw`(\d+|\d{1,3}(\.\d{3})+),\d{1,2}`) &&
+    !isWritten(String.raw`(\d+|\d{1,3}(,\d{3})+)\.\d{1,2}`)
+  );
+}
+
 /** Finds the type of a written value. Anything uncertain stays text. */
 export function interpret(text: string, decimalComma = false): GridCell | undefined {
   const trimmed = text.trim();
@@ -35,6 +47,16 @@ export function interpret(text: string, decimalComma = false): GridCell | undefi
     if (!isRealDate(Number(year), Number(month), Number(day))) return asText;
     const time = hour === undefined ? '' : `T${hour}:${minute}:${second}`;
     return { value: `${year}-${month}-${day}${time}`, text: trimmed, type: 'date' };
+  }
+
+  // Accountants write negative amounts in brackets.
+  const inner = /^\((.+)\)$/.exec(trimmed)?.[1]?.trim();
+  if (inner !== undefined) {
+    const amount = interpret(inner, decimalComma);
+    const isAmount = amount?.type === 'number' && typeof amount.value === 'number';
+    return isAmount && Number(amount.value) > 0
+      ? { ...amount, value: -Number(amount.value), text: trimmed }
+      : asText;
   }
 
   const match = numberPattern.exec(decimalComma ? swapSeparators(trimmed) : trimmed);

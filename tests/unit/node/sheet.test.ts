@@ -27,6 +27,8 @@ test.each([
   ['$1,200', 1200, 'number'],
   ['-€5', -5, 'number'],
   ['12%', 12, 'number'],
+  ['(1,200)', -1200, 'number'],
+  ['($5.50)', -5.5, 'number'],
   ['TRUE', true, 'boolean'],
   ['2025-02-28', '2025-02-28', 'date'],
   ['2025-02-28 09:30', '2025-02-28T09:30:00', 'date'],
@@ -37,6 +39,8 @@ test.each([
   ['1,23', '1,23', 'text'],
   ['1.2.3', '1.2.3', 'text'],
   ['12 kg', '12 kg', 'text'],
+  ['(a)', '(a)', 'text'],
+  ['(-5)', '(-5)', 'text'],
   ['=1+1', '=1+1', 'text'],
 ])('reads %s', (text, value, type) => {
   expect(interpret(text)).toMatchObject({ value, type });
@@ -141,18 +145,36 @@ test('CSV keeps text that is not certain and names columns that have no name', a
       { name: 'code', type: 'text' },
       { name: 'when', type: 'date' },
       { name: 'either', type: 'text' },
-      { name: 'amount', type: 'text' },
+      // A mark for a missing value does not make the numbers uncertain.
+      { name: 'amount', type: 'number' },
     ],
   });
   expect(rows).toEqual([
-    { sourceRow: 2, cells: ['007', '2025-05-13', '01/02/2025', '1,200'] },
+    { sourceRow: 2, cells: ['007', '2025-05-13', '01/02/2025', 1200] },
     { sourceRow: 3, cells: ['12', '2025-06-01', '03/04/2025', 'n/a'] },
-    { sourceRow: 5, cells: ['5', '2025-06-02', null, '3'] },
+    { sourceRow: 5, cells: ['5', '2025-06-02', null, 3] },
   ]);
 
   const unnamed = await read(extractCsv, '1,2\n3,4');
   expect(unnamed.tables[0]?.columns.map(({ name }) => name)).toEqual(['Column A', 'Column B']);
   expect(unnamed.rows).toHaveLength(2);
+});
+
+test('years can be the names of columns, and units must fit together', async () => {
+  const { tables, rows } = await read(
+    extractCsv,
+    ',2024,2025,Price,Share\nRent,100,110,$5,50%\nEnergy,-,45,7,40%\nPaper,1,2,£3,0.1',
+  );
+  expect(tables[0]?.columns).toEqual([
+    { name: 'Column A', type: 'text' },
+    { name: '2024', type: 'number' },
+    { name: '2025', type: 'number' },
+    { name: 'Price', type: 'number', hasMixedUnits: true },
+    { name: 'Share', type: 'number', hasMixedUnits: true },
+  ]);
+  expect(rows).toHaveLength(3);
+  const years = await read(extractCsv, '2023,5\n2024,6\n2025,7');
+  expect(years.rows).toHaveLength(3);
 });
 
 test('CSV with semicolons can use a decimal comma', async () => {

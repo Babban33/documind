@@ -64,9 +64,12 @@ export const test = base.extend<Fixtures>({
   },
   app: async ({ userData, models }, use) => {
     const app = await launch(userData, models.length > 0);
-    if (models.length > 0) await addModels(app, models);
-    await use(app);
-    await app.close();
+    try {
+      if (models.length > 0) await addModels(app, models);
+      await use(app);
+    } finally {
+      await app.close();
+    }
   },
   window: async ({ app }, use) => use(await app.firstWindow()),
   // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured argument

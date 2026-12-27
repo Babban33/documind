@@ -6,6 +6,9 @@ export interface CellRange {
   lastColumn: number;
 }
 
+/** Whether a cell says that it has no value, with a mark such as "-" or "n/a". */
+export const isEmptyMark = (text: string) => /^(?:[-–—.]*|n\/?a|nil|none)$/i.test(text.trim());
+
 /** Names a column the way spreadsheet programs do: A to Z, then AA. */
 export function columnName(index: number): string {
   const rest = Math.floor(index / 26);

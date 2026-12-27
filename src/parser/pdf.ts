@@ -14,6 +14,8 @@ import type { ExtractedSegment } from '../shared/domain/extraction';
 import type { TextBox } from '../shared/domain/location';
 import { AppError } from '../shared/errors';
 import { cleanText, type Extractor } from './extractor';
+import { findLayoutTables, type LayoutTable } from './layout-tables';
+import { emitTable } from './tables';
 
 const maximumPages = 5000;
 /** Fewer characters than this on a page with an image usually means a scan with a page number. */
@@ -51,7 +53,8 @@ export async function openPdf(path: string): Promise<PDFDocumentProxy> {
   }
 }
 
-export const extractPdf: Extractor = async (path, { emit, signal }) => {
+export const extractPdf: Extractor = async (path, context) => {
+  const { emit, signal } = context;
   const document = await openPdf(path);
   try {
     const { numPages } = document;
@@ -61,13 +64,17 @@ export const extractPdf: Extractor = async (path, { emit, signal }) => {
     let unreadable = 0;
     for (let number = 1; number <= numPages; number++) {
       signal.throwIfAborted();
-      let segment: ExtractedSegment = { text: '', location: { kind: 'page', page: number } };
+      const location = { kind: 'page' as const, page: number };
+      let segment: ExtractedSegment = { text: '', location };
+      let tables: LayoutTable[] = [];
       try {
         const page = await document.getPage(number);
-        segment = { ...segment, ...(await readPage(page)) };
-        const { text } = segment;
+        const { text, boxes, ratio } = await readPage(page);
+        segment = { text, location, boxes };
         if (isMeaningless(text) || (isTooShort(text) && (await hasImage(page)))) {
           pagesToRecognise.push(number);
+        } else {
+          tables = findLayoutTables(text, boxes, ratio);
         }
         page.cleanup();
       } catch {
@@ -76,6 +83,12 @@ export const extractPdf: Extractor = async (path, { emit, signal }) => {
       }
       // Pages without text are kept, so that the viewer and text recognition know about them.
       emit({ progress: number / numPages, segments: [segment] });
+      for (const { title, grid, excerpts } of tables) {
+        const name = title ?? `Table on page ${number}`;
+        const sources = excerpts.map((excerpt) => ({ sourceRow: null, excerpt }));
+        const table = { name, location, grid, sources, confirmed: false };
+        await emitTable(table, number / numPages, context);
+      }
     }
     if (unreadable === numPages) throw new AppError('FILE_DAMAGED');
     return { unitCount: numPages, pagesToRecognise };
@@ -124,7 +137,9 @@ async function hasImage(page: PDFPageProxy): Promise<boolean> {
 }
 
 /** Joins the pieces of a page in the order of the file, and notes where each one is. */
-async function readPage(page: PDFPageProxy): Promise<{ text: string; boxes: TextBox[] }> {
+async function readPage(
+  page: PDFPageProxy,
+): Promise<{ text: string; boxes: TextBox[]; ratio: number }> {
   const viewport = page.getViewport({ scale: 1 });
   const { items } = await page.getTextContent({ includeMarkedContent: false });
   const boxes: TextBox[] = [];
@@ -144,7 +159,7 @@ async function readPage(page: PDFPageProxy): Promise<{ text: string; boxes: Text
     text += content;
     if (item.hasEOL) text += '\n';
   }
-  return { text: text.trimEnd(), boxes };
+  return { text: text.trimEnd(), boxes, ratio: viewport.height / viewport.width };
 }
 
 /** The rectangle around a piece of text, also when the text or the page is turned. */

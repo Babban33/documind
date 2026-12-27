@@ -123,3 +123,50 @@ test('refuses archives that are damaged, not documents or far too large', async 
   bomb.writeUInt32LE(0xf0000000, entry + 24);
   await expect(extractWith(extractDocx, bomb)).rejects.toMatchObject({ code: 'FILE_TOO_LARGE' });
 });
+
+test('finds tables, also with merged cells', async () => {
+  const row = (...cells: string[]) => `<w:tr>${cells.join('')}</w:tr>`;
+  const merged = (content: string, properties: string) =>
+    `<w:tc><w:tcPr>${properties}</w:tcPr>${paragraph(content)}</w:tc>`;
+  const content = await buildDocx(
+    [
+      heading(1, 'Costs'),
+      paragraph('Costs for each region:'),
+      `<w:tbl>${[
+        row(cell('Region'), cell('Item'), cell('2024'), cell('2025')),
+        row(
+          merged('North', '<w:vMerge w:val="restart"/>'),
+          cell('Rent'),
+          cell('1.200,50 €'),
+          cell('-'),
+        ),
+        row(merged('', '<w:vMerge/>'), cell('Energy'), cell('(80,00)'), cell('95,25')),
+        row(merged('Total', '<w:gridSpan w:val="2"/>'), cell('1.120,50'), cell('95,25')),
+      ].join('')}</w:tbl>`,
+      `<w:tbl>${row(cell('Only a box with text'))}</w:tbl>`,
+    ].join(''),
+  );
+  const { parts } = await extractWith(extractDocx, content);
+  expect(parts.flatMap(({ table }) => table ?? [])).toEqual([
+    {
+      name: 'Costs for each region',
+      location: { kind: 'section', headings: ['Costs'], paragraph: 3 },
+      confirmed: true,
+      columns: [
+        { name: 'Region', type: 'text' },
+        { name: 'Item', type: 'text' },
+        { name: '2024', type: 'number', unit: '€' },
+        { name: '2025', type: 'number' },
+      ],
+    },
+  ]);
+  expect(parts.flatMap(({ rows = [] }) => rows)).toEqual([
+    {
+      sourceRow: 4,
+      excerpt: 'North | Rent | 1.200,50 € | -',
+      cells: ['North', 'Rent', 1200.5, '-'],
+    },
+    { sourceRow: 5, excerpt: 'Energy | (80,00) | 95,25', cells: ['North', 'Energy', -80, 95.25] },
+    { sourceRow: 6, excerpt: 'Total | 1.120,50 | 95,25', cells: ['Total', null, 1120.5, 95.25] },
+  ]);
+});

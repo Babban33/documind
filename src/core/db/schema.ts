@@ -222,8 +222,10 @@ export const dataRows = sqliteTable(
       .notNull()
       .references(() => dataTables.id, { onDelete: 'cascade' }),
     position: integer('position').notNull(),
-    /** Row number in the original sheet, for source links. */
+    /** Number of the row, paragraph or line in the document, for source links. */
     sourceRow: integer('source_row'),
+    /** The text of the row, if the document has no cells. */
+    excerpt: text('excerpt'),
     cells: json<CellValue[]>('cells').notNull(),
   },
   (table) => [primaryKey({ columns: [table.tableId, table.position] })],

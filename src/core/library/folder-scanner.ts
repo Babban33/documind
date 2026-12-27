@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Dirent } from 'node:fs';
-import { opendir, realpath, stat } from 'node:fs/promises';
+import { readdir, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { AppError, type ErrorCode } from '../../shared/errors';
 import type { Database } from '../db/database';
@@ -141,10 +141,13 @@ export class FolderScanner {
     };
 
     const waiting = [{ path: root, folderId: this.#storeFolder(root, undefined) }];
-    for (let folder = waiting.pop(); folder; folder = waiting.pop()) {
-      const { path: folderPath, folderId } = folder;
+    for (const { path: folderPath, folderId } of waiting) {
       try {
-        for await (const entry of await opendir(folderPath)) {
+        // The system can list files in any order. A fixed one decides which of two equal files is
+        // the document, and which one is reported as its copy.
+        const entries = await readdir(folderPath, { withFileTypes: true });
+        entries.sort((a, b) => (a.name < b.name ? -1 : 1));
+        for (const entry of entries) {
           const path = join(folderPath, entry.name);
           if (isIgnored(entry.name) || path === ownFolder) continue;
           if (entry.isDirectory()) {

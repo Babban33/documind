@@ -10,6 +10,7 @@ import type {
   WorkerService,
 } from '../node-shared/services';
 import { startBackgroundProcess } from '../node-shared/worker-process';
+import { DataTables } from './analysis/data-tables';
 import { Answering } from './answering/answering';
 import { isCited } from './answering/citation-store';
 import { Conversations } from './answering/conversations';
@@ -179,6 +180,8 @@ const summaries = new Summaries({
   temperature: () => settings.current.temperature,
 });
 
+const tables = new DataTables(db, library);
+
 const languages = new Languages(join(config.dataFolder, 'languages'));
 const recognition = new Recognition({
   db,
@@ -346,6 +349,14 @@ const handlers: ServiceHandlers<CoreService> = {
   'summary.get': (target) => summaries.get(target),
   'summary.write': (target) => summaries.write(target),
   'summary.stop': (target) => summaries.stop(target),
+
+  'tables.list': ({ offset, limit, ...filter }) => tables.list(filter, offset, limit),
+  'tables.get': ({ tableId }) => tables.get(tableId),
+  'tables.rows': ({ tableId, offset, limit }) => tables.rows(tableId, offset, limit),
+  'tables.summary': ({ tableId }) => tables.summary(tableId),
+  'tables.trend': ({ tableId, trend }) => tables.trend(tableId, trend),
+  'tables.confirm': ({ tableId }) => tables.confirm(tableId),
+  'tables.remove': ({ tableId }) => tables.remove(tableId),
 
   'chat.list': () => conversations.list(),
   'chat.get': ({ conversationId }) => conversations.get(conversationId),

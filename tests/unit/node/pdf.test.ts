@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { extractPdf, isMeaningless } from '../../../src/parser/pdf';
 import type { ExtractedSegment } from '../../../src/shared/domain/extraction';
+import { findPassage } from '../../../src/shared/domain/viewer';
 import { extractWith } from './extract';
 import { buildPdf } from './pdf-builder';
 
@@ -105,4 +106,53 @@ test('stops when it is cancelled', async () => {
   await expect(extract(buildPdf([{}]), { signal: AbortSignal.abort() })).rejects.toMatchObject({
     name: 'AbortError',
   });
+});
+
+test('guesses tables with values from the layout, for the user to confirm', async () => {
+  const row = (y: number, ...cells: [x: number, text: string][]) =>
+    cells.map(([x, text]) => ({ x, y, text }));
+  const { parts, segments } = await extract(
+    buildPdf([
+      {
+        texts: [
+          { x: 50, y: 760, text: 'The sales of the last year were good in all regions.' },
+          { x: 50, y: 700, text: 'Sales by region' },
+          ...row(680, [50, 'Region'], [250, 'Units'], [400, 'Revenue']),
+          ...row(664, [50, 'North'], [262, '12'], [396, '$1,200.50']),
+          ...row(648, [50, 'South'], [268, '7'], [406, '$900.00']),
+          ...row(632, [50, 'Far'], [72, 'East'], [262, '30'], [390, '$13,000.00']),
+          { x: 50, y: 580, text: 'All values are before tax.' },
+        ],
+      },
+      // Text in two columns is not a table.
+      {
+        texts: [
+          ...lines(50, 700, ['Some words here', 'and then others', 'until the end', 'of it']),
+          ...lines(320, 700, ['More words here', 'in another column', 'of the page', 'follow']),
+        ],
+      },
+    ]),
+  );
+  expect(parts.flatMap(({ table }) => table ?? [])).toEqual([
+    {
+      name: 'Sales by region',
+      location: { kind: 'page', page: 1 },
+      confirmed: false,
+      columns: [
+        { name: 'Region', type: 'text' },
+        { name: 'Units', type: 'number' },
+        { name: 'Revenue', type: 'number', unit: '$' },
+      ],
+    },
+  ]);
+  const rows = parts.flatMap(({ rows: found = [] }) => found);
+  expect(rows.map(({ cells }) => cells)).toEqual([
+    ['North', 12, 1200.5],
+    ['South', 7, 900],
+    ['Far East', 30, 13000],
+  ]);
+  // The viewer marks a row by its text.
+  for (const { excerpt = '' } of rows) {
+    expect(findPassage(segments[0]?.text ?? '', excerpt)).toBeDefined();
+  }
 });

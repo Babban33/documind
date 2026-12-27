@@ -75,9 +75,12 @@ test('a moved or renamed file stays the same document', async () => {
   expect(describe(set)).toEqual(['source/b/ONE.txt 1', 'source/new/two.txt 1']);
   expect(ids()).toEqual(before);
   expect(set.issues()).toEqual([]);
-  // The folder `a` still exists, but `old` does not.
-  const names = set.library.folders().map(({ name }) => name);
-  expect(names.sort()).toEqual(['a', 'b', 'new', 'source']);
+  // The folder `a` still exists, but `old` does not. The job of a moved file is deleted together
+  // with its temporary document, a moment before the job removes the folder.
+  await vi.waitFor(() => {
+    const names = set.library.folders().map(({ name }) => name);
+    expect(names.sort()).toEqual(['a', 'b', 'new', 'source']);
+  });
 });
 
 test('changing only the case of a name keeps the document', async () => {
@@ -251,3 +254,12 @@ test('watches folders while the application runs', async () => {
   await new Promise((resolve) => setTimeout(resolve, 500));
   expect(onChange).not.toHaveBeenCalled();
 }, 20_000);
+
+test('the first of several equal files is the document, whatever order the disk lists them in', async () => {
+  const set = await setUpLibrary();
+  const names = ['c', 'a', 'e', 'b', 'd', 'f'].map((name) => `${name}.txt`);
+  for (const name of names) await set.write(name, 'same');
+  await set.add(set.source);
+  expect(describe(set)).toEqual(['source/a.txt 1']);
+  expect(set.issues()).toHaveLength(5);
+});

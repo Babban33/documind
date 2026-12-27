@@ -93,3 +93,36 @@ test('HTML in Markdown stays plain text', async () => {
   const { segments } = await extractWith(extractMarkdown, hostile);
   expect(segments[0]?.text).toBe('<script>alert(1)</script>\n[link](javascript:alert(1))');
 });
+
+test('finds tables in Markdown', async () => {
+  const lines = [
+    '# Budget',
+    '',
+    '| Item | **Amount** |',
+    '| :--- | ---: |',
+    '| Rent \\| heat | 1,200 |',
+    '| Paper | 80 |',
+    '',
+    '```',
+    '| a | b |',
+    '|---|---|',
+    '| 1 | 2 |',
+    '```',
+  ];
+  const { parts } = await extractWith(extractMarkdown, lines.join('\n'));
+  expect(parts.flatMap(({ table }) => table ?? [])).toEqual([
+    {
+      name: 'Budget',
+      location: { kind: 'lines', start: 3, end: 6, headings: ['Budget'] },
+      confirmed: true,
+      columns: [
+        { name: 'Item', type: 'text' },
+        { name: 'Amount', type: 'number' },
+      ],
+    },
+  ]);
+  expect(parts.flatMap(({ rows = [] }) => rows)).toEqual([
+    { sourceRow: 5, excerpt: '| Rent \\| heat | 1,200 |', cells: ['Rent | heat', 1200] },
+    { sourceRow: 6, excerpt: '| Paper | 80 |', cells: ['Paper', 80] },
+  ]);
+});

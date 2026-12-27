@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, open, readdir, rm, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -8,6 +8,7 @@ import { createGunzip } from 'node:zlib';
 import type { LanguageFile } from '../../node-shared/services';
 import { languageName, type RecognitionLanguage } from '../../shared/domain/languages';
 import { AppError } from '../../shared/errors';
+import { moveFile } from '../move-file';
 
 const builtInCode = 'eng';
 const maximumSize = 300 * 1024 ** 2;
@@ -67,7 +68,7 @@ export class Languages {
       if (isCompressed) await pipeline(createReadStream(path), createGunzip(), limit, target);
       else await pipeline(createReadStream(path), limit, target);
       if (!(await isLanguageFile(temporary))) throw new AppError('LANGUAGE_INVALID');
-      await rename(temporary, join(this.#folder, `${code}.traineddata`));
+      await moveFile(temporary, join(this.#folder, `${code}.traineddata`));
       return code;
     } catch (error) {
       if (error instanceof AppError) throw error;
