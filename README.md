@@ -1,0 +1,40 @@
+# DocuMind
+
+An offline document intelligence application for Windows and Linux. Documents, search indexes, conversations and AI models stay on your computer.
+
+DocuMind is in early development. Progress is tracked in the [milestones](https://github.com/Babban33/documind/milestones).
+
+## Development
+
+Requires Node.js 24.15 or later.
+
+```bash
+npm install
+npm run dev
+```
+
+`npm install` also downloads the Electron runtime. No environment file or API key is needed.
+
+| Command             | Purpose                                                    |
+| ------------------- | ---------------------------------------------------------- |
+| `npm run dev`       | Start the application with live reload                     |
+| `npm run build`     | Create a production build in `out/`                        |
+| `npm start`         | Run the production build                                   |
+| `npm run lint`      | Check code style and process boundaries                    |
+| `npm run typecheck` | Check types                                                |
+| `npm test`          | Run unit tests                                             |
+| `npm run test:e2e`  | Run end-to-end tests against the production build in `out` |
+
+## Source layout
+
+| Folder         | Purpose                                                   |
+| -------------- | --------------------------------------------------------- |
+| `src/main`     | Application lifecycle, windows and IPC checks             |
+| `src/preload`  | The API exposed to the interface                          |
+| `src/renderer` | The React interface                                       |
+| `src/core`     | Database, ingestion, search, question answering, analysis |
+| `src/parser`   | Document parsing and OCR                                  |
+| `src/ai`       | Local model inference                                     |
+| `src/shared`   | Types and contracts used by more than one process         |
+
+Processes exchange typed messages. ESLint rejects imports from one process folder into another.
