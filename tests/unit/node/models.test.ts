@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { ContentStore } from '../../../src/core/db/content-store';
 import { openDatabase } from '../../../src/core/db/database';
-import { Models } from '../../../src/core/ai/models';
+import { Models } from '../../../src/core/models/models';
 import type { ModelFacts, ModelKind } from '../../../src/shared/domain/models';
 import { defaultSettings } from '../../../src/shared/domain/settings';
 import { AppError } from '../../../src/shared/errors';

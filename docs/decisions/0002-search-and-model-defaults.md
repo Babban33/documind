@@ -46,3 +46,15 @@ Each result is from one run. The engine chooses how much of a model to place on 
 
 - Answer quality. These defaults are based on speed and memory only. The labelled question set in issue #32 must confirm them.
 - Models other than Qwen3.5.
+
+## Later measurements
+
+Measured on the same computer for the embedding and search work (issues #27 and #30).
+
+| Work                                              | Processor | Integrated graphics |
+| ------------------------------------------------- | --------- | ------------------- |
+| Vector for a passage of 350 tokens (nomic-embed)  | 403 ms    | 143 ms              |
+| Rank a passage of 350 tokens (bge-reranker-v2-m3) | 604 ms    | 370 ms              |
+
+- The automatic setting therefore uses integrated graphics for vectors and ranking, but not for writing text.
+- Reranking the best 10 passages takes 4 to 6 seconds, so it is optional and off by default.

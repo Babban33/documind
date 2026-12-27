@@ -44,7 +44,7 @@ export class Models {
       const { needs, architecture, license, contextLength } = model.metadata;
       // The smallest context decides whether a model can be used at all.
       const limits = { modelMemoryLimitGb, device, contextSize: 1 };
-      const plan = planModel({ needs, hardware, limits });
+      const plan = planModel({ kind: model.kind, needs, hardware, limits });
       return {
         id: model.id,
         kind: model.kind,

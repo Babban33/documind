@@ -1,7 +1,7 @@
 import { expect, onTestFinished, test, vi } from 'vitest';
-import type { Model } from '../../../src/core/ai/models';
-import { PriorityLock } from '../../../src/core/ai/priority-lock';
-import { AiRuntime } from '../../../src/core/ai/runtime';
+import type { Model } from '../../../src/core/models/models';
+import { PriorityLock } from '../../../src/core/models/priority-lock';
+import { AiRuntime } from '../../../src/core/models/runtime';
 import type { Gpu } from '../../../src/shared/domain/hardware';
 import type { ModelKind } from '../../../src/shared/domain/models';
 import { defaultSettings, type Settings } from '../../../src/shared/domain/settings';

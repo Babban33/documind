@@ -74,7 +74,7 @@ export function PerformanceSettings({ settings, onChange }: PerformanceSettingsP
       </Field>
       <Field
         label="Run models on"
-        hint="Automatic uses a graphics processor only if it has its own memory. If it fails, DocuMind continues on the processor."
+        hint="Automatic chooses what was faster in tests for each type of model. If the graphics processor fails, DocuMind continues on the processor."
       >
         {(attributes) => (
           <Select
