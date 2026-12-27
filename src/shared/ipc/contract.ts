@@ -16,6 +16,10 @@ const nothing = z.object({}).strict();
 /** Every request that the interface can make. The main process rejects anything else. */
 export const contract = {
   'app.info': method<{ version: string; platform: string }>()(nothing),
+  /** Attempts a connection from each process and reports whether it was refused. */
+  'privacy.check': method<{ main: boolean; core: boolean; parser: boolean; ai: boolean }>()(
+    nothing,
+  ),
 };
 
 /** Messages that the application sends to the interface without a request. */

@@ -1,20 +1,11 @@
 import { AppError, describeError } from '@shared/errors';
-import {
-  contract,
-  isMethod,
-  type Method,
-  type Output,
-  type ParsedInput,
-  type Result,
-} from '@shared/ipc/contract';
+import { contract, isMethod, type Method, type Result } from '@shared/ipc/contract';
 
-export type Handlers = {
-  [M in Method]: (input: ParsedInput<M>) => Output<M> | Promise<Output<M>>;
-};
+export type Handle = (method: Method, input: unknown) => unknown;
 
-/** Validates a request from the interface, runs its handler and converts failures to plain data. */
+/** Validates a request from the interface, runs it and converts failures to plain data. */
 export async function dispatch(
-  handlers: Handlers,
+  handle: Handle,
   method: unknown,
   input: unknown,
   reportFailure: (method: string, error: unknown) => void,
@@ -25,8 +16,7 @@ export async function dispatch(
   if (!parsed.success) return { ok: false, error: describeError('INVALID_REQUEST') };
 
   try {
-    const handler = handlers[method] as (input: unknown) => unknown;
-    return { ok: true, value: await handler(parsed.data) };
+    return { ok: true, value: await handle(method, parsed.data) };
   } catch (error) {
     if (error instanceof AppError) return { ok: false, error: describeError(error.code) };
     reportFailure(method, error);

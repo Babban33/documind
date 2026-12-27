@@ -1,9 +1,9 @@
 import { expect, test, vi } from 'vitest';
-import { dispatch, type Handlers } from '../../../src/main/ipc/dispatch';
+import { dispatch, type Handle } from '../../../src/main/ipc/dispatch';
 import { AppError } from '../../../src/shared/errors';
 
 const info = { version: '1.0.0', platform: 'win32' };
-const handlers = (run: () => typeof info) => ({ 'app.info': run }) as unknown as Handlers;
+const handlers = (run: () => typeof info): Handle => run;
 
 test('runs the handler for a valid request', async () => {
   const result = await dispatch(

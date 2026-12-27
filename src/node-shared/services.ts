@@ -1,0 +1,37 @@
+import type { AppEvents, EventName, Method, Output, ParsedInput } from '../shared/ipc/contract';
+
+export const parserNames = ['parser-1', 'parser-2', 'parser-3', 'parser-4'] as const;
+export type ParserName = (typeof parserNames)[number];
+export type WorkerName = ParserName | 'ai';
+
+/** Requests from the interface that the main process answers itself. */
+export type HostMethod = 'app.info';
+/** Requests from the interface that the main process passes to the core process. */
+export type CoreMethod = Exclude<Method, HostMethod>;
+
+/** What the core process answers. */
+export type CoreService = {
+  [M in CoreMethod]: { input: ParsedInput<M>; output: Output<M> };
+};
+
+/** What the main process answers for the core process. */
+export type HostService = {
+  startWorker: { input: { name: WorkerName }; output: void };
+  stopWorker: { input: { name: WorkerName }; output: void };
+  isNetworkBlocked: { input: null; output: boolean };
+  sendEvent: {
+    input: { [E in EventName]: { name: E; payload: AppEvents[E] } }[EventName];
+    output: void;
+  };
+};
+
+/** What every worker process answers. */
+export type WorkerService = {
+  isNetworkBlocked: { input: null; output: boolean };
+};
+
+/** Sent with a message port when two processes are connected. */
+export interface ConnectMessage {
+  type: 'connect';
+  peer: 'host' | 'core' | WorkerName;
+}
