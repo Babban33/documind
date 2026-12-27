@@ -47,7 +47,10 @@ interface QueueOptions {
 /** Runs background work from the database, so that it continues after a restart. */
 export class JobQueue {
   readonly #options: QueueOptions;
-  readonly #running = new Map<number, { lane: string; controller: AbortController }>();
+  readonly #running = new Map<
+    number,
+    { lane: string; controller: AbortController; finished: Promise<void> }
+  >();
   #paused = true;
 
   constructor(options: QueueOptions) {
@@ -68,10 +71,15 @@ export class JobQueue {
     this.wake();
   }
 
-  /** Stops running jobs without losing them. They continue when the queue starts again. */
-  stop(): void {
+  /**
+   * Stops running jobs without losing them. They continue when the queue starts again.
+   * Resolves when no job uses the database any more.
+   */
+  async stop(): Promise<void> {
     this.#paused = true;
-    for (const { controller } of this.#running.values()) controller.abort();
+    const running = [...this.#running.values()];
+    for (const { controller } of running) controller.abort();
+    await Promise.all(running.map(({ finished }) => finished));
   }
 
   /** Adds a job, unless the same work is already waiting or running. */
@@ -143,17 +151,21 @@ export class JobQueue {
         .orderBy(desc(jobs.priority), asc(jobs.id))
         .limit(free)
         .all();
-      for (const job of next) void this.#run(job, lane);
+      for (const job of next) this.#start(job, lane);
     }
   }
 
-  async #run(job: Job, lane: string): Promise<void> {
-    const { db, handlers, onChange, onUnexpectedError, retryDelayMs = 1000 } = this.#options;
-    const handler = handlers[job.kind];
+  #start(job: Job, lane: string): void {
+    const handler = this.#options.handlers[job.kind];
     if (!handler) return;
     const controller = new AbortController();
-    this.#running.set(job.id, { lane, controller });
+    const { promise: finished, resolve } = Promise.withResolvers<void>();
+    this.#running.set(job.id, { lane, controller, finished });
+    void this.#run(job, handler, controller).then(resolve);
+  }
 
+  async #run(job: Job, handler: JobHandler, controller: AbortController): Promise<void> {
+    const { db, onChange, onUnexpectedError, retryDelayMs = 1000 } = this.#options;
     const attempts = job.attempts + 1;
     db.update(jobs)
       .set({ status: 'running', attempts, startedAt: new Date(), progress: 0 })
@@ -194,7 +206,7 @@ export class JobQueue {
       }
     }
     // Keep the slot while waiting, so that a failing job is not started again at once.
-    if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+    if (delay > 0 && !this.#paused) await new Promise((resolve) => setTimeout(resolve, delay));
     this.#running.delete(job.id);
     onChange();
     this.wake();

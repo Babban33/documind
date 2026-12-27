@@ -57,6 +57,15 @@ test('adds chosen files, explains problems and removes a document', async ({
   await expect(documents.getByText('plan.md')).toBeVisible();
 });
 
+test('adds a folder with everything inside it', async ({ app, window, files }) => {
+  await window.getByRole('button', { name: 'Library' }).click();
+  await choose(app, [files]);
+  await window.getByRole('button', { name: 'Add folder' }).click();
+  const documents = window.getByRole('table', { name: 'Documents' });
+  await expect(documents.getByText('sales.csv')).toBeVisible();
+  await expect(window.getByText('2 files were not added.')).toBeVisible();
+});
+
 test('adds dropped files', async ({ window, files }) => {
   await window.getByRole('button', { name: 'Library' }).click();
   await expect(window.getByText('No documents yet')).toBeVisible();

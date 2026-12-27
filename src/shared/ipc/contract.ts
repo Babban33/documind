@@ -3,6 +3,7 @@ import {
   type Activity,
   documentFilterSchema,
   type DocumentPage,
+  type FolderItem,
   type ImportIssue,
   type ImportResult,
 } from '../domain/library';
@@ -35,12 +36,19 @@ export const contract = {
 
   /** Lets the user choose files. Returns null if they cancel. The interface never sees paths. */
   'import.chooseFiles': method<ImportResult | null>()(nothing),
+  /** Like `import.chooseFiles`, for one folder and everything inside it. */
+  'import.chooseFolder': method<ImportResult | null>()(nothing),
   'import.issues': method<ImportIssue[]>()(nothing),
   'import.clearIssues': method<void>()(nothing),
 
   'activity.get': method<Activity>()(nothing),
   /** Stops all work that is waiting or running. */
   'activity.cancel': method<void>()(nothing),
+
+  'folders.list': method<FolderItem[]>()(nothing),
+  /** Looks for new and changed files in the original folder. */
+  'folders.scan': method<void>()(z.object({ folderId: id }).strict()),
+  'folders.remove': method<void>()(z.object({ folderId: id }).strict()),
 
   'documents.list': method<DocumentPage>()(
     z

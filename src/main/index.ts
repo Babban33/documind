@@ -47,6 +47,12 @@ function createMainWindow(supervisor: Supervisor, log: Logger): BrowserWindow {
       });
       return canceled ? null : importPaths(filePaths);
     },
+    'import.chooseFolder': async () => {
+      const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+        properties: ['openDirectory'],
+      });
+      return canceled ? null : importPaths(filePaths);
+    },
   };
   const isHostMethod = (method: Method): method is HostMethod =>
     Object.hasOwn(hostHandlers, method);

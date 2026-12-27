@@ -1,68 +1,11 @@
-import { mkdir, rm, symlink, utimes, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { expect, onTestFinished, test, vi } from 'vitest';
-import { ContentStore } from '../../../src/core/db/content-store';
-import { openDatabase } from '../../../src/core/db/database';
+import { rm, symlink, utimes } from 'node:fs/promises';
+import { join } from 'node:path';
+import { expect, test } from 'vitest';
 import { documentVersions, jobs } from '../../../src/core/db/schema';
-import { JobQueue } from '../../../src/core/jobs/queue';
-import { Importer } from '../../../src/core/library/importer';
-import { Library } from '../../../src/core/library/library';
-import { temporaryFolder } from './temporary-folder';
-
-async function setUp() {
-  const folder = temporaryFolder();
-  const source = join(folder, 'source');
-  await mkdir(source);
-  const db = openDatabase({
-    file: ':memory:',
-    migrationsFolder: resolve(import.meta.dirname, '../../../drizzle'),
-  });
-  onTestFinished(() => void db.$client.close());
-  const store = new ContentStore(join(folder, 'originals'));
-  await store.prepare();
-  const library = new Library(db, store);
-  const importer = new Importer({ db, store, queue: () => queue });
-  const queue: JobQueue = new JobQueue({
-    db,
-    handlers: {
-      import: importer.importJob,
-      cleanup: { lane: 'files', run: () => library.removeUnusedContent() },
-    },
-    laneLimit: () => 1,
-    onChange: () => undefined,
-    onUnexpectedError: (_job, error) => {
-      throw error;
-    },
-    retryDelayMs: 1,
-  });
-  queue.start();
-  const settled = () =>
-    vi.waitFor(() => {
-      const active = db
-        .select()
-        .from(jobs)
-        .all()
-        .filter(({ kind, status }) => kind !== 'extract' && /queued|running/.test(status));
-      expect(active).toEqual([]);
-    });
-  const write = async (name: string, content: string | Buffer) => {
-    const path = join(source, name);
-    await writeFile(path, content);
-    return path;
-  };
-  const add = async (...paths: string[]) => {
-    const result = await importer.importPaths(paths);
-    await settled();
-    return result;
-  };
-  const documents = () => library.documents({}, 0, 100).items;
-  const issues = () =>
-    library.issues().map(({ name, error, relatedName }) => [name, error.code, relatedName]);
-  return { db, source, store, library, importer, queue, settled, write, add, documents, issues };
-}
+import { setUpLibrary } from './library-set-up';
 
 test('stores several files and queues them for reading', async () => {
-  const { db, write, add, documents, issues, store } = await setUp();
+  const { db, write, add, documents, issues, store } = await setUpLibrary();
   const result = await add(
     await write('a.txt', 'first'),
     await write('b.MD', '# second'),
@@ -88,7 +31,7 @@ test('stores several files and queues them for reading', async () => {
 });
 
 test('explains why a file is not added, and adds the others', async () => {
-  const { write, add, documents, issues, source, store } = await setUp();
+  const { write, add, documents, issues, source, store } = await setUpLibrary();
   const oleHeader = Buffer.from('d0cf11e0a1b11ae1', 'hex');
   await add(
     await write('program.exe', 'MZ'),
@@ -112,7 +55,7 @@ test('explains why a file is not added, and adds the others', async () => {
 });
 
 test('reports duplicates and unchanged files', async () => {
-  const { write, add, documents, issues } = await setUp();
+  const { write, add, documents, issues } = await setUpLibrary();
   const original = await write('original.txt', 'same');
   await add(original, await write('copy.txt', 'same'));
   expect(await add(original)).toEqual({ added: 0, folders: 0, rejected: 1 });
@@ -124,7 +67,7 @@ test('reports duplicates and unchanged files', async () => {
 });
 
 test('a changed file becomes a new version, and an unreadable change keeps the old one', async () => {
-  const { db, write, add, documents, issues } = await setUp();
+  const { db, write, add, documents, issues } = await setUpLibrary();
   const path = await write('notes.txt', 'one');
   await add(path);
   await write('notes.txt', 'two, longer');
@@ -145,7 +88,7 @@ test('a changed file becomes a new version, and an unreadable change keeps the o
 });
 
 test('removing documents deletes stored content that nothing else uses', async () => {
-  const { write, add, documents, library, queue, settled, store } = await setUp();
+  const { write, add, documents, library, queue, settled, store } = await setUpLibrary();
   await add(await write('a.txt', 'first'), await write('b.txt', 'second'));
   library.remove([documents()[0]?.id ?? 0]);
   queue.add({ kind: 'cleanup', key: 'cleanup' });
@@ -155,7 +98,7 @@ test('removing documents deletes stored content that nothing else uses', async (
 });
 
 test('a chosen link imports the file it points to', async ({ skip }) => {
-  const { write, add, documents, source } = await setUp();
+  const { write, add, documents, source } = await setUpLibrary();
   const target = await write('target.txt', 'content');
   const link = join(source, 'link.txt');
   // Windows allows links only with a special right.
@@ -165,7 +108,7 @@ test('a chosen link imports the file it points to', async ({ skip }) => {
 });
 
 test('processing again uses the stored copy', async () => {
-  const { db, write, add, documents, importer } = await setUp();
+  const { db, write, add, documents, importer } = await setUpLibrary();
   const path = await write('a.txt', 'first');
   await add(path);
   await rm(path);

@@ -7,7 +7,7 @@ export type ParserName = (typeof parserNames)[number];
 export type WorkerName = ParserName | 'ai';
 
 /** Requests from the interface that the main process answers itself. */
-export type HostMethod = 'app.info' | 'import.chooseFiles';
+export type HostMethod = 'app.info' | 'import.chooseFiles' | 'import.chooseFolder';
 /** Requests from the interface that the main process passes to the core process. */
 export type CoreMethod = Exclude<Method, HostMethod>;
 

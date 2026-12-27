@@ -1,4 +1,4 @@
-import { FilePlus, MoreHorizontal } from 'lucide-react';
+import { FilePlus, FolderPlus, MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import type { DocumentItem } from '@shared/domain/library';
 import { Button, IconButton } from '../../components/button';
@@ -16,25 +16,34 @@ import { useDocuments, useLibraryAction } from './library-queries';
 export default function LibraryPage() {
   const { data, error, refetch } = useDocuments({}, 0, 200);
   const chooseFiles = useLibraryAction(() => request('import.chooseFiles', {}));
-  const addFiles = (
-    <Button variant="primary" onClick={() => chooseFiles.mutate()} disabled={chooseFiles.isPending}>
-      <FilePlus size={16} aria-hidden />
-      Add files
-    </Button>
+  const chooseFolder = useLibraryAction(() => request('import.chooseFolder', {}));
+  const isChoosing = chooseFiles.isPending || chooseFolder.isPending;
+  const chooseError = chooseFiles.error ?? chooseFolder.error;
+  const actions = (
+    <>
+      <Button onClick={() => chooseFolder.mutate()} disabled={isChoosing}>
+        <FolderPlus size={16} aria-hidden />
+        Add folder
+      </Button>
+      <Button variant="primary" onClick={() => chooseFiles.mutate()} disabled={isChoosing}>
+        <FilePlus size={16} aria-hidden />
+        Add files
+      </Button>
+    </>
   );
 
   return (
     <DropArea>
-      <Page title="Library" actions={addFiles}>
+      <Page title="Library" actions={actions}>
         <div className="flex flex-col gap-4">
           <ImportIssues />
-          {chooseFiles.error && <ErrorState error={chooseFiles.error} />}
+          {chooseError && <ErrorState error={chooseError} />}
           {error && <ErrorState error={error} onRetry={() => void refetch()} />}
           {!data && !error && <LoadingState />}
           {data?.total === 0 && (
             <EmptyState title="No documents yet">
-              Add files, or drop them here. DocuMind reads PDF, Word, Excel, CSV, text, Markdown and
-              image files. It keeps its own copy and never changes the originals.
+              Add files or a folder, or drop them here. DocuMind reads PDF, Word, Excel, CSV, text,
+              Markdown and image files. It keeps its own copy and never changes the originals.
             </EmptyState>
           )}
           {data && data.total > 0 && <DocumentTable documents={data.items} />}
