@@ -24,21 +24,24 @@ interface VisibleNode extends TreeNode {
 
 /** A keyboard-accessible tree. Arrow keys move and open or close, as in a file manager. */
 export function Tree({ label, nodes, selectedId, onSelect }: TreeProps) {
-  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  // Folders at the first level start open and the ones inside them start closed.
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
+  const isNodeOpen = (id: string, level: number) => (level === 1) !== toggled.has(id);
 
   const flatten = (items: TreeNode[], level: number, parentId?: string): VisibleNode[] =>
     items.flatMap((node) => [
       { ...node, level, parentId },
-      ...(node.children && !closed.has(node.id) ? flatten(node.children, level + 1, node.id) : []),
+      ...(node.children && isNodeOpen(node.id, level)
+        ? flatten(node.children, level + 1, node.id)
+        : []),
     ]);
   const visible = flatten(nodes, 1);
   const focusableId = visible.some(({ id }) => id === selectedId) ? selectedId : visible[0]?.id;
 
-  const setOpen = (id: string, open: boolean) =>
-    setClosed((previous) => {
+  const toggle = (id: string) =>
+    setToggled((previous) => {
       const next = new Set(previous);
-      if (open) next.delete(id);
-      else next.add(id);
+      if (!next.delete(id)) next.add(id);
       return next;
     });
 
@@ -49,7 +52,7 @@ export function Tree({ label, nodes, selectedId, onSelect }: TreeProps) {
       event.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="treeitem"]');
     const focus = (position: number) => items?.[position]?.focus();
     const isParent = Boolean(node.children?.length);
-    const isOpen = !closed.has(node.id);
+    const isOpen = isNodeOpen(node.id, node.level);
 
     const actions: Record<string, () => void> = {
       ArrowDown: () => focus(index + 1),
@@ -59,11 +62,11 @@ export function Tree({ label, nodes, selectedId, onSelect }: TreeProps) {
       Enter: () => onSelect(node.id),
       ' ': () => onSelect(node.id),
       ArrowRight: () => {
-        if (isParent && !isOpen) setOpen(node.id, true);
+        if (isParent && !isOpen) toggle(node.id);
         else if (isParent) focus(index + 1);
       },
       ArrowLeft: () => {
-        if (isParent && isOpen) setOpen(node.id, false);
+        if (isParent && isOpen) toggle(node.id);
         else focus(visible.findIndex(({ id }) => id === node.parentId));
       },
     };
@@ -77,7 +80,7 @@ export function Tree({ label, nodes, selectedId, onSelect }: TreeProps) {
     <div role="tree" aria-label={label}>
       {visible.map(({ id, label: name, icon, detail, children, level }, index) => {
         const isParent = Boolean(children?.length);
-        const isOpen = !closed.has(id);
+        const isOpen = isNodeOpen(id, level);
         return (
           <div
             key={id}
@@ -102,7 +105,7 @@ export function Tree({ label, nodes, selectedId, onSelect }: TreeProps) {
               onClick={(event) => {
                 if (!isParent) return;
                 event.stopPropagation();
-                setOpen(id, !isOpen);
+                toggle(id);
               }}
             >
               {isParent && (

@@ -98,11 +98,13 @@ const handlers: ServiceHandlers<CoreService> = {
   },
   'folders.remove': ({ folderId }) => {
     queue.cancel({ kinds: ['scan'] });
-    queue.cancel({ documentIds: library.documentsInFolder(folderId) });
+    queue.cancel({ documentIds: library.documentIds({ folderId }) });
     library.removeFolder(folderId);
     queue.add({ kind: 'cleanup', key: 'cleanup' });
   },
   'documents.list': ({ filter, offset, limit }) => library.documents(filter, offset, limit),
+  'documents.ids': ({ filter }) => library.documentIds(filter),
+  'documents.get': ({ documentId }) => library.document(documentId),
   'documents.remove': ({ documentIds }) => {
     queue.cancel({ documentIds });
     library.remove(documentIds);

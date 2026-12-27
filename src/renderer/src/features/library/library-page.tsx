@@ -1,24 +1,34 @@
 import { FilePlus, FolderPlus, MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
-import type { DocumentItem } from '@shared/domain/library';
+import { documentTypes } from '@shared/domain/documents';
+import { type DocumentFilter, type FolderItem, statusFilters } from '@shared/domain/library';
+import { useNavigation } from '../../app/navigation';
 import { Button, IconButton } from '../../components/button';
 import { ConfirmDialog } from '../../components/dialog';
+import { Select, TextInput } from '../../components/field';
 import { Menu } from '../../components/menu';
 import { Page } from '../../components/page';
 import { EmptyState, ErrorState, LoadingState } from '../../components/states';
-import { Table } from '../../components/table';
 import { request } from '../../lib/api';
-import { DocumentStatusLabel } from './document-status';
+import { useDocumentActions } from './document-actions';
+import { DocumentDetails } from './document-details';
+import { DocumentList } from './document-list';
+import { typeNames } from './document-names';
 import { DropArea } from './drop-area';
+import { FolderTree } from './folder-tree';
 import { ImportIssues } from './import-issues';
-import { useDocuments, useLibraryAction } from './library-queries';
+import { useDocuments, useFolders, useLibraryAction } from './library-queries';
+
+const statusFilterNames = { ready: 'Ready', processing: 'In progress', failed: 'Failed' };
 
 export default function LibraryPage() {
-  const { data, error, refetch } = useDocuments({}, 0, 200);
+  const everything = useDocuments({}, 0, 0);
   const chooseFiles = useLibraryAction(() => request('import.chooseFiles', {}));
   const chooseFolder = useLibraryAction(() => request('import.chooseFolder', {}));
   const isChoosing = chooseFiles.isPending || chooseFolder.isPending;
   const chooseError = chooseFiles.error ?? chooseFolder.error;
+  const folders = useFolders().data ?? [];
+  const isEmpty = everything.total === 0 && folders.length === 0;
   const actions = (
     <>
       <Button onClick={() => chooseFolder.mutate()} disabled={isChoosing}>
@@ -31,75 +41,192 @@ export default function LibraryPage() {
       </Button>
     </>
   );
+  const messages = (
+    <>
+      <ImportIssues />
+      {chooseError && <ErrorState error={chooseError} />}
+    </>
+  );
 
   return (
     <DropArea>
-      <Page title="Library" actions={actions}>
-        <div className="flex flex-col gap-4">
-          <ImportIssues />
-          {chooseError && <ErrorState error={chooseError} />}
-          {error && <ErrorState error={error} onRetry={() => void refetch()} />}
-          {!data && !error && <LoadingState />}
-          {data?.total === 0 && (
+      <Page title="Library" actions={actions} fill={!isEmpty}>
+        {isEmpty ? (
+          <>
+            {messages}
             <EmptyState title="No documents yet">
               Add files or a folder, or drop them here. DocuMind reads PDF, Word, Excel, CSV, text,
               Markdown and image files. It keeps its own copy and never changes the originals.
             </EmptyState>
-          )}
-          {data && data.total > 0 && <DocumentTable documents={data.items} />}
-        </div>
+          </>
+        ) : (
+          <div className="flex h-full flex-col">
+            <div className="flex flex-col gap-3 px-6 pt-4 empty:hidden">{messages}</div>
+            {everything.total === undefined && !everything.error ? (
+              <div className="px-6">
+                <LoadingState />
+              </div>
+            ) : (
+              <Browser folders={folders} />
+            )}
+          </div>
+        )}
       </Page>
     </DropArea>
   );
 }
 
-function DocumentTable({ documents }: { documents: DocumentItem[] }) {
-  const [removing, setRemoving] = useState<DocumentItem>();
-  const remove = useLibraryAction((documentIds: number[]) =>
-    request('documents.remove', { documentIds }),
-  );
-  const reprocess = useLibraryAction((documentIds: number[]) =>
-    request('documents.reprocess', { documentIds }),
-  );
+/** Folders on the left, their documents in the middle and details on the right. */
+function Browser({ folders }: { folders: FolderItem[] }) {
+  const { route, navigate } = useNavigation();
+  const [filter, setFilter] = useState<Omit<DocumentFilter, 'folderId'>>({});
+  const [detailsId, setDetailsId] = useState<number>();
+  // The folder can disappear while it is open.
+  const folder =
+    route.area === 'library' ? folders.find(({ id }) => id === route.folderId) : undefined;
+  const listFilter = folder ? { ...filter, folderId: folder.id } : filter;
+
+  // Documents that are not in the list any more must not be removed by accident.
+  const filterKey = JSON.stringify(listFilter);
+  const [selection, setSelection] = useState({ filterKey, ids: new Set<number>() });
+  const select = (ids: Iterable<number>) => setSelection({ filterKey, ids: new Set(ids) });
+  if (selection.filterKey !== filterKey) select([]);
+
+  const actions = useDocumentActions((removed) => {
+    select([...selection.ids].filter((id) => !removed.includes(id)));
+    if (detailsId !== undefined && removed.includes(detailsId)) setDetailsId(undefined);
+  });
+
+  const openFolder = (folderId: number | undefined) =>
+    navigate(folderId === undefined ? { area: 'library' } : { area: 'library', folderId });
 
   return (
+    <div className="flex min-h-0 grow">
+      {folders.length > 0 && (
+        <div className="w-56 shrink-0 overflow-y-auto border-r border-border px-3 py-4">
+          <FolderTree folders={folders} folderId={folder?.id} onSelect={openFolder} />
+        </div>
+      )}
+      <div className="flex min-w-0 grow flex-col gap-3 px-6 py-4">
+        {folder && <FolderHeading folder={folder} onRemoved={() => openFolder(undefined)} />}
+        <Filters filter={filter} onChange={setFilter} />
+        {actions.error && <ErrorState error={actions.error} />}
+        <DocumentList
+          filter={listFilter}
+          selected={selection.ids}
+          onSelect={select}
+          activeId={detailsId}
+          onOpenDetails={setDetailsId}
+          actions={actions}
+        />
+      </div>
+      {detailsId !== undefined && (
+        <DocumentDetails
+          key={detailsId}
+          documentId={detailsId}
+          actions={actions}
+          onClose={() => setDetailsId(undefined)}
+        />
+      )}
+      {actions.dialog}
+    </div>
+  );
+}
+
+function FolderHeading({ folder, onRemoved }: { folder: FolderItem; onRemoved: () => void }) {
+  const [isRemoving, setRemoving] = useState(false);
+  const folderId = folder.id;
+  const scan = useLibraryAction(() => request('folders.scan', { folderId }));
+  const remove = useLibraryAction(() => request('folders.remove', { folderId }));
+  const error = scan.error ?? remove.error;
+  return (
     <>
-      <Table
-        caption="Documents"
-        rows={documents}
-        rowKey={({ id }) => id}
-        columns={[
-          { header: 'Name', cell: ({ name }) => <span className="font-medium">{name}</span> },
-          { header: 'Status', cell: (document) => <DocumentStatusLabel document={document} /> },
-          {
-            header: 'Actions',
-            align: 'right',
-            cell: (document) => (
-              <Menu
-                items={[
-                  { label: 'Process again', onSelect: () => reprocess.mutate([document.id]) },
-                  { label: 'Remove', danger: true, onSelect: () => setRemoving(document) },
-                ]}
-              >
-                <IconButton label={`Actions for ${document.name}`}>
-                  <MoreHorizontal size={16} />
-                </IconButton>
-              </Menu>
-            ),
-          },
-        ]}
-      />
-      {removing && (
-        <ConfirmDialog
-          title="Remove document"
-          action="Remove"
-          onConfirm={() => remove.mutate([removing.id])}
-          onClose={() => setRemoving(undefined)}
+      <div className="flex items-center gap-1">
+        <h2 className="truncate text-base font-semibold">{folder.name}</h2>
+        <Menu
+          items={[
+            { label: 'Look for new and changed files', onSelect: () => scan.mutate() },
+            { label: 'Remove folder', danger: true, onSelect: () => setRemoving(true) },
+          ]}
         >
-          DocuMind deletes its copy of {removing.name} and everything it stored about it. The
-          original file stays where it is.
+          <IconButton label={`Actions for folder ${folder.name}`}>
+            <MoreHorizontal size={16} />
+          </IconButton>
+        </Menu>
+      </div>
+      {error && <ErrorState error={error} />}
+      {isRemoving && (
+        <ConfirmDialog
+          title="Remove folder"
+          action="Remove"
+          onConfirm={() => remove.mutate(undefined, { onSuccess: onRemoved })}
+          onClose={() => setRemoving(false)}
+        >
+          DocuMind deletes its copies of all documents in {folder.name} and in the folders inside
+          it. The original files stay where they are.
         </ConfirmDialog>
       )}
     </>
+  );
+}
+
+interface FiltersProps {
+  filter: DocumentFilter;
+  onChange: (filter: DocumentFilter) => void;
+}
+
+function Filters({ filter, onChange }: FiltersProps) {
+  const { name, types, status, ...rest } = filter;
+  const change = (next: Pick<DocumentFilter, 'name' | 'types' | 'status'>) => {
+    // Leave out empty values, so that equal filters share their results.
+    const all = { name, types, status, ...next };
+    onChange({
+      ...rest,
+      ...(all.name ? { name: all.name } : {}),
+      ...(all.types ? { types: all.types } : {}),
+      ...(all.status ? { status: all.status } : {}),
+    });
+  };
+  return (
+    <div role="search" aria-label="Filter documents" className="flex flex-wrap gap-2">
+      <TextInput
+        type="search"
+        aria-label="Name"
+        placeholder="Filter by name"
+        className="w-48"
+        maxLength={200}
+        value={name ?? ''}
+        onChange={(event) => change({ name: event.target.value })}
+      />
+      <Select
+        aria-label="Type"
+        value={types?.[0] ?? ''}
+        onChange={(event) => {
+          const type = documentTypes.find((known) => known === event.target.value);
+          change({ types: type && [type] });
+        }}
+      >
+        <option value="">All types</option>
+        {documentTypes.map((type) => (
+          <option key={type} value={type}>
+            {typeNames[type]}
+          </option>
+        ))}
+      </Select>
+      <Select
+        aria-label="Status"
+        value={status ?? ''}
+        onChange={(event) =>
+          change({ status: statusFilters.find((known) => known === event.target.value) })
+        }
+      >
+        <option value="">All statuses</option>
+        {statusFilters.map((known) => (
+          <option key={known} value={known}>
+            {statusFilterNames[known]}
+          </option>
+        ))}
+      </Select>
+    </div>
   );
 }

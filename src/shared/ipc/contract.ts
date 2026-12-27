@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   type Activity,
+  type DocumentDetails,
   documentFilterSchema,
   type DocumentPage,
   type FolderItem,
@@ -59,6 +60,9 @@ export const contract = {
       })
       .strict(),
   ),
+  /** Every document that matches, for actions on all of them. */
+  'documents.ids': method<number[]>()(z.object({ filter: documentFilterSchema }).strict()),
+  'documents.get': method<DocumentDetails>()(z.object({ documentId: id }).strict()),
   'documents.remove': method<void>()(documentIds),
   /** Reads the documents again from the stored copy. */
   'documents.reprocess': method<void>()(documentIds),
