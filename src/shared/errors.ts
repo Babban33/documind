@@ -58,6 +58,14 @@ const messages = {
     message: 'No application could open the file.',
     action: 'Choose a default application for this type of file in your system settings.',
   },
+  MODEL_TOO_LARGE: {
+    message: 'This model needs more memory than DocuMind may use on this computer.',
+    action: 'Choose a smaller model, or raise the memory limit in the settings.',
+  },
+  MEMORY_LOW: {
+    message: 'There is not enough free memory for the model at the moment.',
+    action: 'Close other applications, or choose a smaller model in the settings.',
+  },
   DATABASE_NEWER: {
     message: 'Your library was created by a newer version of DocuMind.',
     action: 'Install the latest version.',

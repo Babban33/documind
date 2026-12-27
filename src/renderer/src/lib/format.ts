@@ -24,6 +24,9 @@ export function formatSize(bytes: number): string {
   }).format(bytes / 1000 ** power);
 }
 
+/** Memory is sold in powers of 1024, unlike disk space. */
+export const formatMemory = (bytes: number) => `${compactNumber.format(bytes / 1024 ** 3)} GB`;
+
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const dateAndTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 

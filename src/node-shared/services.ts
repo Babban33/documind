@@ -1,5 +1,6 @@
 import type { DocumentType } from '../shared/domain/documents';
 import type { ExtractionPart, ExtractionResult } from '../shared/domain/extraction';
+import type { Gpu } from '../shared/domain/hardware';
 import type { ImportResult } from '../shared/domain/library';
 import type { TextBox } from '../shared/domain/location';
 import type { Settings } from '../shared/domain/settings';
@@ -51,6 +52,11 @@ export type HostService = {
 /** What every worker process answers. */
 export type WorkerService = {
   isNetworkBlocked: { input: null; output: boolean };
+};
+
+export type AiService = WorkerService & {
+  /** Null if there is no graphics processor that the engine can use. */
+  detectGpu: { input: null; output: Gpu | null };
 };
 
 /** A language file of the Tesseract project, which can be compressed. */
