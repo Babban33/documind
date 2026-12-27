@@ -46,6 +46,10 @@ const messages = {
     message: 'This is a link to a place outside the folder that you chose.',
     action: 'Add the original file or folder.',
   },
+  NO_TEXT: {
+    message: 'There is no text to summarise.',
+    action: 'Wait until your documents are ready, or check that they contain text.',
+  },
   DISK_FULL: {
     message: 'There is not enough free disk space.',
     action: 'Free some space, then process the document again.',

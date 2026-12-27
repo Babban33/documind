@@ -3,6 +3,7 @@ import type { Conversation } from '@shared/domain/chat';
 import type { DocumentFilter } from '@shared/domain/library';
 import type { SourceLocation } from '@shared/domain/location';
 import type { SearchMode } from '@shared/domain/search';
+import type { SummaryScope } from '@shared/domain/summaries';
 
 export interface SourceTarget {
   location: SourceLocation;
@@ -26,6 +27,7 @@ export type Route =
       /** The passage to show and highlight. */
       target?: SourceTarget;
     }
+  | { area: 'summary'; scope: SummaryScope; targetId: number }
   | { area: 'chat'; conversationId?: number; scope?: Conversation['scope'] }
   | { area: 'search'; terms?: SearchTerms }
   | { area: 'analytics'; tableId?: number }

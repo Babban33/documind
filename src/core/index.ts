@@ -36,6 +36,7 @@ import { KeywordIndex } from './search/keyword-index';
 import { Search } from './search/search';
 import { ExactVectorIndex } from './search/vector-index';
 import { SettingsStore } from './settings';
+import { Summaries } from './summaries/summaries';
 import { Workers } from './workers';
 
 const { config, log, onConnect, createPeer } = startBackgroundProcess('core');
@@ -169,6 +170,15 @@ const conversations = new Conversations({
   onUnexpectedError: (error) => log.error('answer-failed', error),
 });
 
+const summaries = new Summaries({
+  db,
+  queue: () => queue,
+  search,
+  runtime: ai,
+  chosenModel: () => models.default('llm'),
+  temperature: () => settings.current.temperature,
+});
+
 const languages = new Languages(join(config.dataFolder, 'languages'));
 const recognition = new Recognition({
   db,
@@ -214,12 +224,14 @@ const queue: JobQueue = new JobQueue({
     chunk: chunking.job,
     embed: indexing.embedJob,
     reindex: indexing.reindexJob,
+    summarise: summaries.job,
     // Shares a lane with `import`, so that it never deletes a file that is being added.
     cleanup: {
       lane: 'files',
       run: async () => {
         await library.removeUnusedContent();
         vectorIndex.prune();
+        summaries.removeUnused();
       },
     },
   },
@@ -238,6 +250,7 @@ const visibleWork = [
   'chunk',
   'embed',
   'reindex',
+  'summarise',
 ];
 
 const handlers: ServiceHandlers<CoreService> = {
@@ -329,6 +342,10 @@ const handlers: ServiceHandlers<CoreService> = {
   },
   'search.history': () => searchHistory.list(),
   'search.clearHistory': () => searchHistory.clear(),
+
+  'summary.get': (target) => summaries.get(target),
+  'summary.write': (target) => summaries.write(target),
+  'summary.stop': (target) => summaries.stop(target),
 
   'chat.list': () => conversations.list(),
   'chat.get': ({ conversationId }) => conversations.get(conversationId),

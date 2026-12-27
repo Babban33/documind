@@ -19,14 +19,22 @@ export interface CheckedAnswer {
 /** One or more tags in a row, such as `[S1]`, `[S1, S3]` or `[S1] [S3]`. */
 const tag = String.raw`\[\s*S\s*\d+(?:\s*[,;]\s*S?\s*\d+)*\s*\]`;
 const tags = new RegExp(String.raw`(?:[ \t]*${tag})+`, 'gi');
-/** Some models write the tags of a paragraph into the next line. */
-const tagsInNextLine = new RegExp(String.raw`\n+(?=(?:[ \t]*${tag})+[ \t.]*(?:\n|$))`, 'gi');
+/** A line that only names sources, such as "- **Sources:** [S1] [S3]". */
+const sourceLine = new RegExp(
+  String.raw`^[\s*+-]*(?:\d+[.)]\s+)?[\s*]*(?:sources?[\s*]*:?)?[\s*]*((?:${tag}[\s,;]*)+)[\s*.:]*$`,
+  'i',
+);
 /** The start of a tag such as `[Source 3]` or `[Source S3]`. */
 const longTag = /\[\s*sources?\s+S?(?=\d)/gi;
 /** A tag that starts a line, such as in "- **S1**: The rent is monthly". */
 const labelTag = /^([ \t]*(?:[-*+][ \t]+|\d+[.)][ \t]+)?)\**S(\d+)\**[ \t]*:\**/gim;
+/** Tags in front of the statement that they support. */
+const leadingTags = new RegExp(
+  String.raw`^([ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?)((?:${tag}[ \t]*)+)(?=\S)(?!.*${tag})(.+)$`,
+  'gim',
+);
 /** A tag as a word, such as in "Sources S1 and S2 differ". */
-const namedTag = /(?<=\bsources?\s(?:\[?S\d+\]?(?:,|\sand|,\sand)?\s)*)S(\d+)\b/gi;
+const namedTag = /(?<=\bsources?\**:?\**\s(?:\[?S\d+\]?(?:,|\sand|,\sand)?\s)*)S(\d+)\b/gi;
 /** The start of a tag at the end of a text that is still being written. */
 const unfinishedTag = /[ \t]*\[[^\]\n]{0,40}$/;
 const sentenceEnd = /(?<=[.!?])\s+(?=[\p{Lu}\d"“(*])/u;
@@ -111,17 +119,70 @@ export function checkAnswer(
     .replace(new RegExp(markPattern, 'g'), '')
     // A refusal after an answer says nothing.
     .replace(new RegExp(String.raw`\s*\[?${noAnswerMark}\]?\.?`, 'g'), '');
-  const lines = (isComplete ? plain : plain.replace(unfinishedTag, ''))
+  const written = (isComplete ? plain : plain.replace(unfinishedTag, ''))
     .replace(/\[([^[\]\n]+)\](?!\()/g, (text, name: string) => tagsOf(name, evidence) || text)
     .replace(longTag, '[S')
     .replace(labelTag, '$1[S$2]')
     .replace(namedTag, '[S$1]')
-    .replace(tagsInNextLine, ' ')
+    .replace(leadingTags, (line, start: string, found: string, statement: string) =>
+      isComplete ? `${start}${statement.trimEnd()} ${found.trim()}` : line,
+    )
     .split('\n');
+  const lines = joinSourceLines(written);
   const converted = lines.map((line, index) =>
     convertLine(line, /^\s*\|[\s|:-]+$/.test(lines[index + 1] ?? '')),
   );
   return { text: converted.join('\n').trim(), cited };
+}
+
+/**
+ * Moves tags that have a line of their own to the statement that they support. That is the list
+ * below them, or else the statement above them, or else the one below.
+ */
+function joinSourceLines(lines: string[]): string[] {
+  const result: string[] = [];
+  const indentOf = (line: string) => line.length - line.trimStart().length;
+  const isStatement = (line = '') =>
+    line.trim() !== '' && !/^\s*#/.test(line) && !/^\s*\*\*[^*]+\*\*:?\s*$/.test(line);
+  const add = (line: string, found: string) =>
+    new RegExp(tag, 'i').test(line) ? line : `${line.trimEnd()} ${found}`;
+
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index] ?? '';
+    const found = sourceLine
+      .exec(line)?.[1]
+      ?.replace(/\][\s,;]+/g, '] ')
+      .trim();
+    if (!found) {
+      result.push(line);
+      continue;
+    }
+    const indent = indentOf(line);
+    const isBelow = (next = '') =>
+      next.trim() !== '' && indentOf(next) > indent && !sourceLine.test(next);
+    if (isBelow(lines[index + 1])) {
+      const shift = indentOf(lines[index + 1] ?? '') - indent;
+      while (isBelow(lines[index + 1])) {
+        index++;
+        const below = lines[index] ?? '';
+        result.push(add(below.slice(Math.min(shift, indentOf(below))), found));
+      }
+      continue;
+    }
+    const last = result.findLastIndex((earlier) => earlier.trim() !== '');
+    const next = lines.findIndex((later, at) => at > index && later.trim() !== '');
+    const nextLine = lines[next] ?? '';
+    if (isStatement(result[last])) {
+      result.length = last + 1;
+      result[last] = `${(result[last] ?? '').trimEnd()} ${found}`;
+    } else if (isStatement(nextLine) && !sourceLine.test(nextLine)) {
+      result.push(add(nextLine, found));
+      index = next;
+    } else {
+      result.push(line);
+    }
+  }
+  return result;
 }
 
 /** The tags for the name or path of a document, which some models write instead of a tag. */
@@ -146,7 +207,10 @@ function findProblem(
   const supported = isSupported(text, sources.length > 0 ? sources : evidence, evidence);
   if (!supported) return 'unconfirmed';
   // A short label or an introduction such as "The differences are:" states nothing.
-  const isLabel = text.endsWith(':') || (words.length < 4 && !/\d/.test(text));
+  const isLabel =
+    text.endsWith(':') ||
+    (words.length < 4 && !/\d/.test(text)) ||
+    /^\*\*[^*]+\*\*$/.test(sentence.trim());
   return sources.length === 0 && !isLabel ? 'interpretation' : undefined;
 }
 

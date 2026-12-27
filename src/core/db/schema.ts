@@ -21,6 +21,7 @@ import { type AnswerNotes, type ChatScope, messageStatuses } from '../../shared/
 import type { ErrorCode } from '../../shared/errors';
 import { type ModelFacts, modelKinds } from '../../shared/domain/models';
 import type { SourceLocation, TextBox } from '../../shared/domain/location';
+import { type StoredCitation, summaryScopes } from '../../shared/domain/summaries';
 
 const id = () => integer('id').primaryKey({ autoIncrement: true });
 const timestamp = (name: string) => integer(name, { mode: 'timestamp_ms' });
@@ -368,10 +369,19 @@ export const summaries = sqliteTable(
   'summaries',
   {
     id: id(),
-    scope: text('scope', { enum: ['document', 'folder', 'collection', 'change'] }).notNull(),
+    scope: text('scope', { enum: summaryScopes }).notNull(),
     /** The document or folder. Zero stands for the whole collection. */
     targetId: integer('target_id').notNull(),
     text: text('text').notNull(),
+    /** The passages that the text refers to, as they were when it was written. */
+    citations: json<StoredCitation[]>('citations').notNull().default([]),
+    /** The version that a summary of changes compares with. */
+    fromVersion: integer('from_version'),
+    /** Whether only a part of each document was read. */
+    isSampled: integer('is_sampled', { mode: 'boolean' }).notNull().default(false),
+    /** Documents that were read. The others are too many. */
+    readCount: integer('read_count').notNull().default(0),
+    isCut: integer('is_cut', { mode: 'boolean' }).notNull().default(false),
     modelName: text('model_name').notNull(),
     createdAt: createdAt(),
   },
@@ -389,6 +399,19 @@ export const summarySources = sqliteTable(
     versionNumber: integer('version_number').notNull(),
   },
   (table) => [primaryKey({ columns: [table.summaryId, table.documentId] })],
+);
+
+/** Finished steps of summaries, so that stopped work continues and unchanged parts are kept. */
+export const summaryNotes = sqliteTable(
+  'summary_notes',
+  {
+    /** Identifies the scope, the model and everything that the model read. */
+    key: text('key').primaryKey(),
+    scope: text('scope', { enum: summaryScopes }).notNull(),
+    targetId: integer('target_id').notNull(),
+    text: text('text').notNull(),
+  },
+  (table) => [index('summary_notes_target').on(table.scope, table.targetId)],
 );
 
 export const entities = sqliteTable(

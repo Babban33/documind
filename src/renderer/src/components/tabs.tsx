@@ -7,9 +7,20 @@ interface Tab {
   content: ReactNode;
 }
 
-export function Tabs({ label, tabs }: { label: string; tabs: Tab[] }) {
+interface TabsProps {
+  label: string;
+  tabs: Tab[];
+  /** For a page that has to remember its tab. Otherwise, the tabs do that themselves. */
+  selected?: { id: string; onChange: (id: string) => void };
+}
+
+export function Tabs({ label, tabs, selected }: TabsProps) {
   return (
-    <RadixTabs.Root defaultValue={tabs[0]?.id ?? ''}>
+    <RadixTabs.Root
+      {...(selected
+        ? { value: selected.id, onValueChange: selected.onChange }
+        : { defaultValue: tabs[0]?.id ?? '' })}
+    >
       <RadixTabs.List aria-label={label} className="flex gap-5 border-b border-border">
         {tabs.map(({ id, label: name }) => (
           <RadixTabs.Trigger

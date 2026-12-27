@@ -94,7 +94,9 @@ export class JobQueue {
   }
 
   /** Resolves when the running ones have ended. */
-  async cancel(filter: { documentIds?: number[]; kinds?: string[] } = {}): Promise<void> {
+  async cancel(
+    filter: { documentIds?: number[]; kinds?: string[]; key?: string } = {},
+  ): Promise<void> {
     const active = this.#options.db
       .select()
       .from(jobs)
@@ -103,6 +105,7 @@ export class JobQueue {
           inArray(jobs.status, ['queued', 'running']),
           filter.documentIds ? inArray(jobs.documentId, filter.documentIds) : undefined,
           filter.kinds ? inArray(jobs.kind, filter.kinds) : undefined,
+          filter.key === undefined ? undefined : eq(jobs.key, filter.key),
         ),
       )
       .all();
