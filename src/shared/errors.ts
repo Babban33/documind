@@ -58,6 +58,26 @@ const messages = {
     message: 'No application could open the file.',
     action: 'Choose a default application for this type of file in your system settings.',
   },
+  MODEL_NONE: {
+    message: 'No model is installed for this.',
+    action: 'Add a model file in the settings.',
+  },
+  MODEL_MISSING: {
+    message: 'The model file was moved, changed or deleted.',
+    action: 'Add the file again in the settings.',
+  },
+  MODEL_INVALID: {
+    message: 'This is not a complete GGUF model file.',
+    action: 'Get the file again and compare its size with the original.',
+  },
+  MODEL_UNSUPPORTED: {
+    message: 'DocuMind cannot run this type of model.',
+    action: 'Choose a text, embedding or reranking model in the GGUF format.',
+  },
+  MODEL_SPLIT: {
+    message: 'This model consists of several files.',
+    action: 'Choose a model in one file, or join the files with the tools of llama.cpp.',
+  },
   MODEL_TOO_LARGE: {
     message: 'This model needs more memory than DocuMind may use on this computer.',
     action: 'Choose a smaller model, or raise the memory limit in the settings.',

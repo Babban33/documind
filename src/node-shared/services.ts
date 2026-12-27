@@ -3,6 +3,7 @@ import type { ExtractionPart, ExtractionResult } from '../shared/domain/extracti
 import type { Gpu } from '../shared/domain/hardware';
 import type { ImportResult } from '../shared/domain/library';
 import type { TextBox } from '../shared/domain/location';
+import type { AddModelsResult, ModelFacts } from '../shared/domain/models';
 import type { Settings } from '../shared/domain/settings';
 import type { ViewedCells, ViewedPage } from '../shared/domain/viewer';
 import type { AppEvents, EventName, Method, Output, ParsedInput } from '../shared/ipc/contract';
@@ -21,6 +22,7 @@ export type HostMethod =
   | 'import.chooseFiles'
   | 'import.chooseFolder'
   | 'languages.choose'
+  | 'models.choose'
   | 'viewer.openExternally';
 /** Requests from the interface that the main process passes to the core process. */
 export type CoreMethod = Exclude<Method, HostMethod>;
@@ -33,6 +35,8 @@ export type CoreService = {
   importPaths: { input: { paths: string[] }; output: ImportResult };
   /** Installs a language file that the user chose. */
   addLanguage: { input: { path: string }; output: void };
+  /** Adds model files, and every model inside the given folders. */
+  addModels: { input: { paths: string[]; copy: boolean }; output: AddModelsResult };
   /** Makes a temporary copy of a stored document and returns its path. */
   exportCopy: { input: { documentId: number; versionNumber: number }; output: string };
 };
@@ -57,6 +61,8 @@ export type WorkerService = {
 export type AiService = WorkerService & {
   /** Null if there is no graphics processor that the engine can use. */
   detectGpu: { input: null; output: Gpu | null };
+  /** Describes a model file without loading it. */
+  inspectModel: { input: { path: string }; output: ModelFacts };
 };
 
 /** A language file of the Tesseract project, which can be compressed. */

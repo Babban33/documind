@@ -62,6 +62,13 @@ function createMainWindow(supervisor: Supervisor, log: Logger): BrowserWindow {
       const [path] = filePaths;
       if (!canceled && path) await supervisor.core.call('addLanguage', { path });
     },
+    'models.choose': async ({ from, copy }) => {
+      const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+        properties: from === 'file' ? ['openFile', 'multiSelections'] : ['openDirectory'],
+        filters: from === 'file' ? [{ name: 'GGUF models', extensions: ['gguf'] }] : [],
+      });
+      return canceled ? null : supervisor.core.call('addModels', { paths: filePaths, copy });
+    },
     'viewer.openExternally': async (version) => {
       const problem = await shell.openPath(await supervisor.core.call('exportCopy', version));
       if (problem) throw new AppError('OPEN_FAILED');

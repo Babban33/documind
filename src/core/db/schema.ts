@@ -18,6 +18,7 @@ import {
   type TableColumn,
 } from '../../shared/domain/documents';
 import type { ErrorCode } from '../../shared/errors';
+import { type ModelFacts, modelKinds } from '../../shared/domain/models';
 import type { SourceLocation, TextBox } from '../../shared/domain/location';
 
 const id = () => integer('id').primaryKey({ autoIncrement: true });
@@ -213,14 +214,14 @@ export const models = sqliteTable(
   'models',
   {
     id: id(),
-    kind: text('kind', { enum: ['llm', 'embedding', 'reranker'] }).notNull(),
+    kind: text('kind', { enum: modelKinds }).notNull(),
     name: text('name').notNull(),
     path: text('path').notNull(),
     /** Managed files were copied into the application folder and may be deleted with the entry. */
     managed: integer('managed', { mode: 'boolean' }).notNull(),
     hash: text('hash').notNull(),
     size: integer('size').notNull(),
-    metadata: json<Record<string, unknown>>('metadata').notNull(),
+    metadata: json<ModelFacts>('metadata').notNull(),
     isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
     createdAt: createdAt(),
   },

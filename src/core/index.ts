@@ -21,6 +21,7 @@ import { Library } from './library/library';
 import { Recognition } from './library/recognition';
 import { DocumentViewer } from './library/viewer';
 import { HardwareDetector } from './models/hardware';
+import { Models } from './models/models';
 import { SettingsStore } from './settings';
 import { Workers } from './workers';
 
@@ -90,6 +91,16 @@ const hardware = new HardwareDetector({
     return ai.call('detectGpu', null).finally(() => clearTimeout(timer));
   },
   onGpuFailed: (error) => log.error('gpu-detection-failed', error),
+});
+
+const modelStore = new ContentStore(join(config.dataFolder, 'models'));
+const models = new Models({
+  db,
+  store: modelStore,
+  inspect: async (path) => (await workers.get<AiService>('ai')).call('inspectModel', { path }),
+  detectHardware: () => hardware.detect(),
+  settings: () => settings.current,
+  unload: () => Promise.resolve(),
 });
 
 const notifyInterval = 250;
@@ -163,6 +174,11 @@ const handlers: ServiceHandlers<CoreService> = {
   },
   'documents.reprocess': ({ documentIds }) => importer.reprocess(documentIds),
 
+  addModels: ({ paths, copy }) => models.add(paths, copy),
+  'models.list': () => models.list(),
+  'models.setDefault': ({ modelId }) => models.setDefault(modelId),
+  'models.remove': ({ modelId }) => models.remove(modelId),
+
   'languages.list': () => languages.list(),
   'languages.remove': async ({ code }) => {
     await languages.remove(code);
@@ -189,6 +205,7 @@ onConnect((peer, port) => {
     settings.watch(({ theme }) => void getHost().call('setTheme', { theme }));
     queue.add({ kind: 'cleanup', key: 'cleanup' });
     void viewer.prepare();
+    void modelStore.prepare();
     void store.prepare().then(() => queue.start());
   } else if (peer !== 'core') {
     workers.connected(peer, port);
