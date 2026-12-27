@@ -47,6 +47,7 @@ test('an evidence card shows the exact text and opens the source', async () => {
   expect(route).toEqual({
     area: 'document',
     documentId: 7,
+    versionNumber: 1,
     target: { location: source.location, excerpt: source.excerpt },
   });
 });
