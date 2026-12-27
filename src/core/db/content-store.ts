@@ -1,0 +1,90 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { createReadStream, createWriteStream, existsSync } from 'node:fs';
+import { chmod, mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+
+export interface StoredContent {
+  hash: string;
+  size: number;
+}
+
+export async function hashFile(path: string, signal?: AbortSignal): Promise<string> {
+  const hash = createHash('sha256');
+  await pipeline(createReadStream(path), hash, signal ? { signal } : {});
+  return hash.digest('hex');
+}
+
+/** Keeps a read-only copy of each original file, named by its SHA-256 hash. */
+export class ContentStore {
+  readonly #folder: string;
+  readonly #incoming: string;
+
+  constructor(folder: string) {
+    this.#folder = folder;
+    this.#incoming = join(folder, 'incoming');
+  }
+
+  /** Creates the folders and removes files left by an interrupted import. */
+  async prepare(): Promise<void> {
+    await rm(this.#incoming, { recursive: true, force: true });
+    await mkdir(this.#incoming, { recursive: true });
+  }
+
+  pathOf(hash: string): string {
+    if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error('The content hash is not valid');
+    return join(this.#folder, hash.slice(0, 2), hash);
+  }
+
+  /** Copies a file into the store. The hash describes the copy, even if the source changes. */
+  async add(source: string, signal?: AbortSignal): Promise<StoredContent> {
+    const temporary = join(this.#incoming, randomUUID());
+    const hash = createHash('sha256');
+    let size = 0;
+    const measure = new Transform({
+      transform(chunk: Buffer, _encoding, done) {
+        hash.update(chunk);
+        size += chunk.length;
+        done(null, chunk);
+      },
+    });
+    try {
+      await pipeline(
+        createReadStream(source),
+        measure,
+        createWriteStream(temporary),
+        signal ? { signal } : {},
+      );
+      const digest = hash.digest('hex');
+      const target = this.pathOf(digest);
+      if (!existsSync(target)) {
+        await mkdir(join(this.#folder, digest.slice(0, 2)), { recursive: true });
+        await chmod(temporary, 0o444);
+        await rename(temporary, target);
+      }
+      return { hash: digest, size };
+    } finally {
+      await rm(temporary, { force: true });
+    }
+  }
+
+  async remove(hash: string): Promise<void> {
+    const path = this.pathOf(hash);
+    // Windows refuses to delete read-only files.
+    await chmod(path, 0o666).catch(() => undefined);
+    await rm(path, { force: true });
+  }
+
+  async list(): Promise<string[]> {
+    const names = await readdir(this.#folder, { recursive: true });
+    return names.map((name) => name.split(/[\\/]/).at(-1) ?? '').filter((n) => n.length === 64);
+  }
+
+  async size(): Promise<number> {
+    const sizes = await Promise.all(
+      (await this.list()).map(async (hash) => (await stat(this.pathOf(hash))).size),
+    );
+    return sizes.reduce((total, size) => total + size, 0);
+  }
+}

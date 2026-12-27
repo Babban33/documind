@@ -1,0 +1,53 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test } from 'vitest';
+import { ContentStore } from '../../../src/core/db/content-store';
+import { temporaryFolder } from './temporary-folder';
+
+async function setUp() {
+  const folder = temporaryFolder();
+  const store = new ContentStore(join(folder, 'content'));
+  await store.prepare();
+  const write = (name: string, content: string) => {
+    const path = join(folder, name);
+    writeFileSync(path, content);
+    return path;
+  };
+  return { folder, store, write };
+}
+
+test('stores identical files once and leaves the originals alone', async () => {
+  const { store, write } = await setUp();
+  const [first, second] = [write('a.txt', 'same'), write('b.txt', 'same')];
+
+  const stored = await store.add(first);
+  expect(await store.add(second)).toEqual(stored);
+
+  expect(stored).toEqual({ hash: createHash('sha256').update('same').digest('hex'), size: 4 });
+  expect(await store.list()).toEqual([stored.hash]);
+  expect(readFileSync(first, 'utf8')).toBe('same');
+  expect(readFileSync(second, 'utf8')).toBe('same');
+});
+
+test('protects stored files from changes but can remove them', async () => {
+  const { store, write } = await setUp();
+  const { hash } = await store.add(write('a.txt', 'content'));
+
+  expect(() => writeFileSync(store.pathOf(hash), 'changed')).toThrow();
+  await store.remove(hash);
+  expect(existsSync(store.pathOf(hash))).toBe(false);
+});
+
+test('leaves nothing behind when a copy fails or is cancelled', async () => {
+  const { folder, store, write } = await setUp();
+  await expect(store.add(join(folder, 'missing.txt'))).rejects.toThrow();
+  await expect(store.add(write('a.txt', 'x'), AbortSignal.abort())).rejects.toThrow();
+  expect(readdirSync(join(folder, 'content/incoming'))).toEqual([]);
+  expect(await store.list()).toEqual([]);
+});
+
+test('rejects a hash that could point outside the store', async () => {
+  const { store } = await setUp();
+  expect(() => store.pathOf('../../secret')).toThrow();
+});
