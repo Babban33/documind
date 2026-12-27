@@ -11,6 +11,7 @@ import {
 } from '../domain/library';
 import type { RecognitionLanguage } from '../domain/languages';
 import { locationSchema } from '../domain/location';
+import type { AddModelsResult, ModelItem } from '../domain/models';
 import { type Settings, settingsSchema } from '../domain/settings';
 import type { OpenedDocument, ViewedCells, ViewedPage, ViewedSegment } from '../domain/viewer';
 import type { ErrorDetails } from '../errors';
@@ -72,6 +73,22 @@ export const contract = {
   'documents.remove': method<void>()(documentIds),
   /** Reads the documents again from the stored copy. */
   'documents.reprocess': method<void>()(documentIds),
+
+  'models.list': method<ModelItem[]>()(nothing),
+  /** Lets the user choose a model file or a folder with models. Returns null if they cancel. */
+  'models.choose': method<AddModelsResult | null>()(
+    z
+      .object({
+        from: z.enum(['file', 'folder']),
+        /** Stores a copy, instead of using the file where it is. */
+        copy: z.boolean(),
+      })
+      .strict(),
+  ),
+  /** Uses a model for everything that needs its kind. */
+  'models.setDefault': method<void>()(z.object({ modelId: id }).strict()),
+  /** Forgets a model. Deletes the file only if it is a copy that DocuMind made. */
+  'models.remove': method<void>()(z.object({ modelId: id }).strict()),
 
   'languages.list': method<RecognitionLanguage[]>()(nothing),
   /** Lets the user choose a language file. */

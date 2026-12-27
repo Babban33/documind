@@ -10,6 +10,10 @@ export function useUpdateSettings() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (changes: Partial<Settings>) => request('settings.update', changes),
-    onSuccess: (settings) => queryClient.setQueryData(['settings'], settings),
+    onSuccess: (settings) => {
+      queryClient.setQueryData(['settings'], settings);
+      // The limits decide which models fit.
+      return queryClient.invalidateQueries({ queryKey: ['models'] });
+    },
   });
 }

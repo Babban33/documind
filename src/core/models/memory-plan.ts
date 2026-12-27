@@ -26,10 +26,11 @@ export interface PlanRequest {
   loaded?: number;
 }
 
+/** `required` is what the model needs in total, `memory` its part in the main memory. */
 export type ModelPlan =
-  | { fits: true; device: Device; contextSize: number; memory: number }
+  | { fits: true; device: Device; contextSize: number; required: number; memory: number }
   /** `too-large`: can never be loaded here. `memory-low`: does not fit at the moment. */
-  | { fits: false; reason: 'too-large' | 'memory-low'; memory: number };
+  | { fits: false; reason: 'too-large' | 'memory-low'; required: number };
 
 /** The most memory that all models together may use. */
 export function memoryLimit({ total }: Hardware['memory'], limitGb: number): number {
@@ -63,12 +64,12 @@ export function planModel({ needs, hardware, limits, loaded = 0 }: PlanRequest):
       const amount = required(contextMemory);
       if (!fitsOn(device, amount)) continue;
       const mainMemory = device === 'gpu' && !gpu?.shared ? processMemory : amount;
-      return { fits: true, device, contextSize: size, memory: mainMemory };
+      return { fits: true, device, contextSize: size, required: amount, memory: mainMemory };
     }
   }
 
   const least = required(smallest.memory);
-  return { fits: false, reason: least > limit ? 'too-large' : 'memory-low', memory: least };
+  return { fits: false, reason: least > limit ? 'too-large' : 'memory-low', required: least };
 }
 
 /** Loads a model as planned. If the graphics processor fails, tries again without it. */

@@ -18,11 +18,11 @@ export async function hashFile(path: string, signal?: AbortSignal): Promise<stri
 
 /** Keeps a read-only copy of each original file, named by its SHA-256 hash. */
 export class ContentStore {
-  readonly #folder: string;
+  readonly folder: string;
   readonly #incoming: string;
 
   constructor(folder: string) {
-    this.#folder = folder;
+    this.folder = folder;
     this.#incoming = join(folder, 'incoming');
   }
 
@@ -34,7 +34,7 @@ export class ContentStore {
 
   pathOf(hash: string): string {
     if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error('The content hash is not valid');
-    return join(this.#folder, hash.slice(0, 2), hash);
+    return join(this.folder, hash.slice(0, 2), hash);
   }
 
   /** Copies a file into the store. The hash describes the copy, even if the source changes. */
@@ -59,7 +59,7 @@ export class ContentStore {
       const digest = hash.digest('hex');
       const target = this.pathOf(digest);
       if (!existsSync(target)) {
-        await mkdir(join(this.#folder, digest.slice(0, 2)), { recursive: true });
+        await mkdir(join(this.folder, digest.slice(0, 2)), { recursive: true });
         await chmod(temporary, 0o444);
         await rename(temporary, target);
       }
@@ -77,7 +77,7 @@ export class ContentStore {
   }
 
   async list(): Promise<string[]> {
-    const names = await readdir(this.#folder, { recursive: true });
+    const names = await readdir(this.folder, { recursive: true });
     return names.map((name) => name.split(/[\\/]/).at(-1) ?? '').filter((n) => n.length === 64);
   }
 
