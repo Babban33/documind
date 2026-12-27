@@ -5,7 +5,10 @@ import type { RpcPeer, ServiceHandlers } from '../node-shared/rpc';
 import type { CoreService, HostService, WorkerService } from '../node-shared/services';
 import { startBackgroundProcess } from '../node-shared/worker-process';
 import { openDatabase } from './db/database';
+import { ContentStore } from './db/content-store';
 import { JobQueue } from './jobs/queue';
+import { Importer } from './library/importer';
+import { Library } from './library/library';
 import { SettingsStore } from './settings';
 import { Workers } from './workers';
 
@@ -25,11 +28,31 @@ const db = openDatabase({
 
 const settings = new SettingsStore(db);
 
-const queue = new JobQueue({
+const store = new ContentStore(join(config.dataFolder, 'originals'));
+const library = new Library(db, store);
+const importer = new Importer({ db, store, queue: () => queue });
+
+const notifyInterval = 250;
+let notification: NodeJS.Timeout | undefined;
+/** Tells the interface that something changed, but not more often than it can draw. */
+function libraryChanged(): void {
+  notification ??= setTimeout(() => {
+    notification = undefined;
+    host
+      ?.call('sendEvent', { name: 'library.changed', payload: {} })
+      .catch((error: unknown) => log.error('event-failed', error));
+  }, notifyInterval);
+}
+
+const queue: JobQueue = new JobQueue({
   db,
-  handlers: {},
+  handlers: {
+    import: importer.importJob,
+    // Shares a lane with `import`, so that it never deletes a file that is being added.
+    cleanup: { lane: 'files', run: () => library.removeUnusedContent() },
+  },
   laneLimit: () => 1,
-  onChange: () => undefined,
+  onChange: libraryChanged,
   onUnexpectedError: (job, error) => log.error('job-failed', error, { kind: job.kind }),
 });
 
@@ -47,13 +70,30 @@ const handlers: ServiceHandlers<CoreService> = {
   },
   'settings.get': () => settings.current,
   'settings.update': (changes) => settings.update(changes),
+
+  importPaths: ({ paths }) => importer.importPaths(paths),
+  'import.issues': () => library.issues(),
+  'import.clearIssues': () => {
+    library.clearIssues();
+    libraryChanged();
+  },
+  'activity.get': () => library.activity(),
+  'activity.cancel': () => queue.cancel({ kinds: ['import'] }),
+  'documents.list': ({ filter, offset, limit }) => library.documents(filter, offset, limit),
+  'documents.remove': ({ documentIds }) => {
+    queue.cancel({ documentIds });
+    library.remove(documentIds);
+    queue.add({ kind: 'cleanup', key: 'cleanup' });
+  },
+  'documents.reprocess': ({ documentIds }) => importer.reprocess(documentIds),
 };
 
 onConnect((peer, port) => {
   if (peer === 'host') {
     host = createPeer<HostService>(port, handlers);
     settings.watch(({ theme }) => void getHost().call('setTheme', { theme }));
-    queue.start();
+    queue.add({ kind: 'cleanup', key: 'cleanup' });
+    void store.prepare().then(() => queue.start());
   } else if (peer !== 'core') {
     workers.connected(peer, port);
   }

@@ -17,6 +17,7 @@ import {
   jobStatuses,
   type TableColumn,
 } from '../../shared/domain/documents';
+import type { ErrorCode } from '../../shared/errors';
 import type { SourceLocation, TextBox } from '../../shared/domain/location';
 
 const id = () => integer('id').primaryKey({ autoIncrement: true });
@@ -75,7 +76,7 @@ export const documents = sqliteTable(
       { onDelete: 'set null' },
     ),
     status: text('status', { enum: documentStatuses }).notNull().default('imported'),
-    errorCode: text('error_code'),
+    errorCode: text('error_code').$type<ErrorCode>(),
     createdAt: createdAt(),
     updatedAt: createdAtNamed('updated_at'),
   },
@@ -91,6 +92,16 @@ function createdAtNamed(name: string) {
     .notNull()
     .default(sql`(unixepoch('subsec') * 1000)`);
 }
+
+/** Files that were not added to the library, and why. */
+export const importIssues = sqliteTable('import_issues', {
+  id: id(),
+  sourcePath: text('source_path').notNull().unique(),
+  code: text('code').$type<ErrorCode>().notNull(),
+  /** Name of the document with the same content, for duplicates. */
+  relatedName: text('related_name'),
+  createdAt: createdAt(),
+});
 
 export const documentVersions = sqliteTable(
   'document_versions',

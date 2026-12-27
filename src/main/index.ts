@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { APP_NAME } from '@shared/app-info';
+import { supportedExtensions } from '@shared/domain/documents';
 import type { Method, ParsedInput } from '@shared/ipc/contract';
 import { app, BrowserWindow, dialog, Menu, nativeTheme, session } from 'electron';
 import { createLogger, type Logger } from '../node-shared/logger';
@@ -14,14 +15,6 @@ import { disableBackgroundTraffic, restrictNavigation, restrictSession } from '.
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
 
 type HostHandlers = { [M in HostMethod]: (input: ParsedInput<M>) => unknown };
-
-const hostHandlers: HostHandlers = {
-  'app.info': () => ({ version: app.getVersion(), platform: process.platform }),
-};
-
-function isHostMethod(method: Method): method is HostMethod {
-  return Object.hasOwn(hostHandlers, method);
-}
 
 function createMainWindow(supervisor: Supervisor, log: Logger): BrowserWindow {
   const window = new BrowserWindow({
@@ -41,6 +34,23 @@ function createMainWindow(supervisor: Supervisor, log: Logger): BrowserWindow {
     },
   });
 
+  const importPaths = (paths: string[]) => supervisor.core.call('importPaths', { paths });
+  const hostHandlers: HostHandlers = {
+    'app.info': () => ({ version: app.getVersion(), platform: process.platform }),
+    'import.chooseFiles': async () => {
+      const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+        properties: ['openFile', 'multiSelections'],
+        filters: [
+          { name: 'Documents', extensions: supportedExtensions },
+          { name: 'All files', extensions: ['*'] },
+        ],
+      });
+      return canceled ? null : importPaths(filePaths);
+    },
+  };
+  const isHostMethod = (method: Method): method is HostMethod =>
+    Object.hasOwn(hostHandlers, method);
+
   registerIpc(
     window.webContents,
     devServerUrl ?? APP_URL,
@@ -48,11 +58,14 @@ function createMainWindow(supervisor: Supervisor, log: Logger): BrowserWindow {
       isHostMethod(method)
         ? hostHandlers[method](input as never)
         : supervisor.core.call(method satisfies CoreMethod, input as never),
+    importPaths,
     (method, error) => log.error('request-failed', error, { method }),
   );
 
   window.once('ready-to-show', () => window.show());
-  window.loadURL(devServerUrl ?? APP_URL).catch((error: unknown) => {
+  window.loadURL(devServerUrl ?? APP_URL).catch((error: NodeJS.ErrnoException) => {
+    // The page tried to go somewhere else while it was loading, which `restrictNavigation` stops.
+    if (error.code === 'ERR_ABORTED') return;
     log.error('window-failed', error);
     app.exit(1);
   });

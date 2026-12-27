@@ -10,6 +10,7 @@ import {
 import { type ComponentType, lazy, Suspense } from 'react';
 import { APP_NAME } from '@shared/app-info';
 import { LoadingState } from '../components/states';
+import { ActivityStatus } from '../features/library/activity-status';
 import { classNames } from '../lib/class-names';
 import { type Route, useNavigation } from './navigation';
 
@@ -70,10 +71,13 @@ export function Layout() {
             ))}
           </ul>
         </nav>
-        <p className="mt-auto flex items-center gap-2 px-2.5 text-text-muted">
-          <ShieldCheck size={16} aria-hidden />
-          Works offline
-        </p>
+        <div className="mt-auto flex flex-col gap-3 px-2.5 text-text-muted">
+          <ActivityStatus />
+          <p className="flex items-center gap-2">
+            <ShieldCheck size={16} aria-hidden />
+            Works offline
+          </p>
+        </div>
       </aside>
       <main className="min-w-0 grow">
         <Suspense fallback={<LoadingState />}>

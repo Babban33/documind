@@ -7,6 +7,37 @@ const messages = {
     message: 'A background service is restarting.',
     action: 'Try again in a few seconds.',
   },
+  UNSUPPORTED_TYPE: {
+    message: 'DocuMind cannot read this type of file.',
+    action: 'Use PDF, Word (DOCX), Excel, CSV, text, Markdown, PNG, JPEG or WebP files.',
+  },
+  CONTENT_MISMATCH: {
+    message: 'The content does not match the type that the file name gives.',
+    action: 'Open the file in its own application, save it again and add it once more.',
+  },
+  FILE_TOO_LARGE: {
+    message: 'The file is larger than DocuMind can process.',
+    action: 'Split it into smaller files.',
+  },
+  FILE_EMPTY: { message: 'The file is empty.' },
+  FILE_UNREADABLE: {
+    message: 'The file could not be read.',
+    action: 'Check that it still exists, that you may open it and that no other program locks it.',
+  },
+  FILE_ENCRYPTED: {
+    message: 'The file is protected with a password.',
+    action: 'Save a copy without a password and add that copy.',
+  },
+  DUPLICATE: { message: 'The same content is already in your library.' },
+  ALREADY_IMPORTED: { message: 'This file is already in your library and has not changed.' },
+  LINK_OUTSIDE: {
+    message: 'This is a link to a place outside the folder that you chose.',
+    action: 'Add the original file or folder.',
+  },
+  DISK_FULL: {
+    message: 'There is not enough free disk space.',
+    action: 'Free some space, then process the document again.',
+  },
   DATABASE_NEWER: {
     message: 'Your library was created by a newer version of DocuMind.',
     action: 'Install the latest version.',
