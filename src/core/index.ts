@@ -3,6 +3,7 @@ import { AppError } from '../shared/errors';
 import { isNetworkBlocked } from '../node-shared/network-probe';
 import type { RpcPeer, ServiceHandlers } from '../node-shared/rpc';
 import type {
+  AiService,
   CoreService,
   HostService,
   ParserService,
@@ -19,6 +20,7 @@ import { Languages } from './library/languages';
 import { Library } from './library/library';
 import { Recognition } from './library/recognition';
 import { DocumentViewer } from './library/viewer';
+import { HardwareDetector } from './models/hardware';
 import { SettingsStore } from './settings';
 import { Workers } from './workers';
 
@@ -79,6 +81,17 @@ const viewer = new DocumentViewer({
   },
 });
 
+const hardware = new HardwareDetector({
+  dataFolder: config.dataFolder,
+  detectGpu: async () => {
+    const ai = await workers.get<AiService>('ai');
+    // The first start can take long, but a driver that hangs must not block the models.
+    const timer = setTimeout(() => void workers.stop('ai'), 60_000);
+    return ai.call('detectGpu', null).finally(() => clearTimeout(timer));
+  },
+  onGpuFailed: (error) => log.error('gpu-detection-failed', error),
+});
+
 const notifyInterval = 250;
 let notification: NodeJS.Timeout | undefined;
 /** Tells the interface that something changed, but not more often than it can draw. */
@@ -120,6 +133,7 @@ const handlers: ServiceHandlers<CoreService> = {
   },
   'settings.get': () => settings.current,
   'settings.update': (changes) => settings.update(changes),
+  'hardware.get': () => hardware.detect(),
 
   importPaths: ({ paths }) => importer.importPaths(paths),
   'import.issues': () => library.issues(),

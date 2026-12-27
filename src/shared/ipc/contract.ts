@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Hardware } from '../domain/hardware';
 import {
   type Activity,
   type DocumentDetails,
@@ -38,6 +39,7 @@ export const contract = {
   ),
   'settings.get': method<Settings>()(nothing),
   'settings.update': method<Settings>()(settingsSchema.partial()),
+  'hardware.get': method<Hardware>()(nothing),
 
   /** Lets the user choose files. Returns null if they cancel. The interface never sees paths. */
   'import.chooseFiles': method<ImportResult | null>()(nothing),

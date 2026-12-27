@@ -1,12 +1,14 @@
 import { isNetworkBlocked } from '../node-shared/network-probe';
 import type { ServiceHandlers } from '../node-shared/rpc';
-import type { WorkerService } from '../node-shared/services';
+import type { AiService } from '../node-shared/services';
+import { detectGpu } from './engine';
 import { startBackgroundProcess } from '../node-shared/worker-process';
 
 const { onConnect, createPeer } = startBackgroundProcess('ai');
 
-const handlers: ServiceHandlers<WorkerService> = {
+const handlers: ServiceHandlers<AiService> = {
   isNetworkBlocked: () => isNetworkBlocked(),
+  detectGpu: () => detectGpu(),
 };
 
 onConnect((_peer, port) => createPeer(port, handlers));
