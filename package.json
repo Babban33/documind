@@ -10,7 +10,7 @@
     "node": ">=24.15.0"
   },
   "scripts": {
-    "postinstall": "install-electron",
+    "postinstall": "install-electron && patch-package",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
@@ -19,14 +19,19 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --build",
     "licenses": "node scripts/check-licenses.js",
-    "test": "node scripts/run-vitest.js run",
-    "test:e2e": "playwright test"
+    "test": "node scripts/run-vitest.js run --project node --project web",
+    "test:e2e": "playwright test",
+    "test:engine": "node scripts/run-vitest.js run --project engine",
+    "pack:engine": "electron-builder --dir --config tests/engine/electron-builder.yml --publish never",
+    "models:fetch": "node scripts/fetch-test-models.js"
   },
   "dependencies": {
+    "node-llama-cpp": "3.22.5",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@electron/fuses": "2.1.3",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "4.3.5",
@@ -37,17 +42,23 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
     "electron": "45.8.2",
+    "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
     "eslint": "10.17.0",
     "eslint-config-prettier": "10.2.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.15.1",
     "jsdom": "31.3.0",
+    "patch-package": "8.0.1",
     "prettier": "3.10.3",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "typescript-eslint": "8.77.0",
     "vite": "8.4.6",
     "vitest": "5.1.2"
+  },
+  "allowScripts": {
+    "node-llama-cpp": false,
+    "electron-winstaller": false
   }
 }
