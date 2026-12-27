@@ -14,11 +14,14 @@ import { FolderScanner } from '../../../src/core/library/folder-scanner';
 import { Importer } from '../../../src/core/library/importer';
 import { Library } from '../../../src/core/library/library';
 import { Recognition, type RecognitionOptions } from '../../../src/core/library/recognition';
+import { Chunking } from '../../../src/core/search/chunking';
 import { temporaryFolder } from './temporary-folder';
 
 interface SetUpOptions {
   /** Without parsers, documents wait after they are stored. */
   parsers?: ParserPool;
+  /** Also divides the text into passages. */
+  chunks?: boolean;
   /** Answers `recognise` requests. */
   reader?: RecognitionOptions['reader'];
   pageLimitMs?: number;
@@ -31,6 +34,7 @@ interface SetUpOptions {
 /** A library with a real database and content store, and a folder for the user's files. */
 export async function setUpLibrary({
   parsers,
+  chunks = false,
   reader,
   pageLimitMs = 10_000,
   importLimit = 1,
@@ -50,7 +54,19 @@ export async function setUpLibrary({
   const scanner = new FolderScanner({ db, importer, ownFolder: join(source, 'own-data') });
   const extracted = vi.fn<ExtractionOptions['onExtracted']>();
   const extraction =
-    parsers && new Extraction({ db, store, parsers, onExtracted: extracted, ...limits });
+    parsers &&
+    new Extraction({
+      db,
+      store,
+      parsers,
+      onExtracted: (documentId, versionId, result) => {
+        extracted(documentId, versionId, result);
+        if (chunks) chunking.add(documentId, versionId, 'extracted');
+      },
+      ...limits,
+    });
+  const chunked = vi.fn<(documentId: number, versionId: number) => void>();
+  const chunking = new Chunking({ db, queue: () => queue, onChunked: chunked });
   const recognised = vi.fn<RecognitionOptions['onRecognised']>();
   const recognition =
     reader &&
@@ -69,6 +85,7 @@ export async function setUpLibrary({
       scan: scanner.job,
       import: importer.importJob,
       ...(extraction ? { extract: extraction.job } : {}),
+      chunk: chunking.job,
       ...(recognition ? { recognise: recognition.job } : {}),
       cleanup: { lane: 'files', run: () => library.removeUnusedContent() },
     },
@@ -126,5 +143,7 @@ export async function setUpLibrary({
     issues,
     extracted,
     recognised,
+    chunking,
+    chunked,
   };
 }

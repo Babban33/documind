@@ -10,6 +10,7 @@ const stages: Record<string, string> = {
   import: 'Copying',
   extract: 'Reading',
   recognise: 'Recognising text in',
+  chunk: 'Indexing',
   cleanup: 'Tidying up',
 };
 

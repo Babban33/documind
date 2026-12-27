@@ -46,7 +46,7 @@ test('reads the text in an image without a network', async ({ app, window }) => 
   await choose(app, [join(folder, 'invoice.png')]);
   await window.getByRole('button', { name: 'Add files' }).click();
   const row = window.getByRole('row').filter({ hasText: 'invoice.png' });
-  await expect(row).toContainText('Text read');
+  await expect(row).toContainText('Ready');
   await window.getByRole('button', { name: 'invoice.png', exact: true }).click();
   await expect(window.getByRole('complementary', { name: 'Document details' })).toContainText(
     'Certainty of recognised text',

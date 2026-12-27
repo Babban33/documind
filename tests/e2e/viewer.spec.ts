@@ -74,7 +74,7 @@ test('shows the requested place in every format', async ({ app, window, files })
   await window.getByRole('button', { name: 'Add folder' }).click();
   const row = (name: string) => window.getByRole('row').filter({ hasText: name });
   for (const name of ['report.pdf', 'notes.txt', 'letter.docx', 'book.xlsx']) {
-    await expect(row(name)).toContainText('Text read');
+    await expect(row(name)).toContainText('Ready');
   }
 
   await test.step('PDF', async () => {
@@ -133,7 +133,7 @@ test('opens a copy in another application', async ({ app, window, files }) => {
   await window.getByRole('button', { name: 'Library' }).click();
   await choose(app, [join(files, 'notes.txt')]);
   await window.getByRole('button', { name: 'Add files' }).click();
-  await expect(window.getByRole('row').filter({ hasText: 'notes.txt' })).toContainText('Text read');
+  await expect(window.getByRole('row').filter({ hasText: 'notes.txt' })).toContainText('Ready');
   await window.getByRole('button', { name: 'notes.txt', exact: true }).dblclick();
   await expect(window.getByText('Line 1 of the text')).toBeVisible();
   await window.getByRole('button', { name: 'Open a copy' }).click();

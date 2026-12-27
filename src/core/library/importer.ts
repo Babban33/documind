@@ -97,7 +97,7 @@ export class Importer {
   /** Processes documents again from the start, using the stored copy when there is one. */
   async reprocess(documentIds: number[]): Promise<void> {
     // Results of the earlier work must not arrive after the new ones.
-    await this.#queue().cancel({ documentIds, kinds: ['extract', 'recognise'] });
+    await this.#queue().cancel({ documentIds, kinds: ['extract', 'recognise', 'chunk'] });
     this.#db.transaction((tx) => {
       for (const id of documentIds) {
         const version = this.#latestVersion(id);

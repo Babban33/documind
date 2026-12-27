@@ -86,7 +86,7 @@ test('reads PDF files in the parser process and explains damaged ones', async ({
   );
   await window.getByRole('button', { name: 'Add files' }).click();
   const row = (name: string) => window.getByRole('row').filter({ hasText: name });
-  await expect(row('report.pdf')).toContainText('Text read');
+  await expect(row('report.pdf')).toContainText('Ready');
   await expect(row('secret.pdf')).toContainText('The file is protected with a password.');
   await expect(row('broken.pdf')).toContainText('The file is damaged and could not be read.');
 });
@@ -98,7 +98,7 @@ test('adds a folder with everything inside it', async ({ app, window, files }) =
   const documents = window.getByRole('table', { name: 'Documents' });
   const names = ['plan.md', 'sales.csv', 'letter.docx', 'new.xlsx', 'old.xls'];
   for (const name of names) {
-    await expect(documents.getByRole('row').filter({ hasText: name })).toContainText('Text read');
+    await expect(documents.getByRole('row').filter({ hasText: name })).toContainText('Ready');
   }
   await expect(window.getByText('2 files were not added.')).toBeVisible();
 });
