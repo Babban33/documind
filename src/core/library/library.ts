@@ -1,4 +1,17 @@
-import { and, count, desc, eq, inArray, isNull, notInArray, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  notInArray,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { basename, dirname } from 'node:path';
 import type { DocumentStatus } from '../../shared/domain/documents';
 import type {
@@ -33,7 +46,9 @@ export const folderWithDescendants = (folderId: number) => sql`(
     UNION SELECT folders.id FROM folders JOIN inside ON folders.parent_id = inside.id
   ) SELECT id FROM inside)`;
 
-function matches({ folderId, name, types, status }: DocumentFilter): SQL | undefined {
+/** A condition on the `documents` table. */
+export function matchesFilter(filter: DocumentFilter): SQL | undefined {
+  const { folderId, name, types, status, modifiedFrom, modifiedTo, documentIds } = filter;
   return and(
     folderId === undefined
       ? undefined
@@ -43,6 +58,9 @@ function matches({ folderId, name, types, status }: DocumentFilter): SQL | undef
     status === 'ready' ? eq(documents.status, 'ready') : undefined,
     status === 'failed' ? inArray(documents.status, endedEarly) : undefined,
     status === 'processing' ? notInArray(documents.status, ['ready', ...endedEarly]) : undefined,
+    modifiedFrom === undefined ? undefined : gte(documents.sourceModifiedAt, modifiedFrom),
+    modifiedTo === undefined ? undefined : lte(documents.sourceModifiedAt, modifiedTo),
+    documentIds ? inArray(documents.id, documentIds) : undefined,
   );
 }
 
@@ -115,7 +133,7 @@ export class Library {
   }
 
   documents(filter: DocumentFilter, offset: number, limit: number): DocumentPage {
-    const where = matches(filter);
+    const where = matchesFilter(filter);
     const total =
       this.#db.select({ total: count() }).from(documents).where(where).get()?.total ?? 0;
     const rows = this.#selectDocuments()
@@ -132,7 +150,7 @@ export class Library {
     return this.#db
       .select({ id: documents.id })
       .from(documents)
-      .where(matches(filter))
+      .where(matchesFilter(filter))
       .all()
       .map(({ id }) => id);
   }

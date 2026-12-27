@@ -25,6 +25,8 @@ import { Models } from './models/models';
 import { RemoteProvider } from './models/remote-provider';
 import { AiRuntime } from './models/runtime';
 import { Chunking } from './search/chunking';
+import { KeywordIndex } from './search/keyword-index';
+import { Search } from './search/search';
 import { SettingsStore } from './settings';
 import { Workers } from './workers';
 
@@ -68,6 +70,8 @@ const chunking = new Chunking({
   queue: () => queue,
   onChunked: (documentId) => library.setReady(documentId),
 });
+
+const search = new Search({ db, library, keywords: new KeywordIndex(db) });
 
 const languages = new Languages(join(config.dataFolder, 'languages'));
 const recognition = new Recognition({
@@ -213,6 +217,8 @@ const handlers: ServiceHandlers<CoreService> = {
     const code = await languages.add(path);
     settings.update({ ocrLanguages: [...new Set([...settings.current.ocrLanguages, code])] });
   },
+
+  'search.run': (request) => search.run(request),
 
   'viewer.open': ({ documentId, versionNumber, target }) =>
     viewer.open(documentId, versionNumber, target),
