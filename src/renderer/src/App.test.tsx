@@ -4,5 +4,5 @@ import { App } from './App';
 
 test('shows the application name', () => {
   render(<App />);
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('DocuMind');
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Deliberately wrong');
 });
