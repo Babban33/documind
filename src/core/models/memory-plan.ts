@@ -1,5 +1,5 @@
 import type { Hardware } from '../../shared/domain/hardware';
-import type { ModelNeeds } from '../../shared/domain/models';
+import type { ModelKind, ModelNeeds } from '../../shared/domain/models';
 import type { Settings } from '../../shared/domain/settings';
 import { AppError } from '../../shared/errors';
 import type { Device } from '../../node-shared/inference';
@@ -19,6 +19,7 @@ const defaultContextSize = 8192;
 export type ModelLimits = Pick<Settings, 'modelMemoryLimitGb' | 'device' | 'contextSize'>;
 
 export interface PlanRequest {
+  kind: ModelKind;
   needs: ModelNeeds;
   hardware: Pick<Hardware, 'memory' | 'gpu'>;
   limits: ModelLimits;
@@ -39,7 +40,7 @@ export function memoryLimit({ total }: Hardware['memory'], limitGb: number): num
 }
 
 /** Decides where a model runs and with which context, or that it must not be loaded. */
-export function planModel({ needs, hardware, limits, loaded = 0 }: PlanRequest): ModelPlan {
+export function planModel({ kind, needs, hardware, limits, loaded = 0 }: PlanRequest): ModelPlan {
   const { memory, gpu } = hardware;
   const required = (contextMemory: number) =>
     (needs.weights + contextMemory) * margin + processMemory;
@@ -52,8 +53,10 @@ export function planModel({ needs, hardware, limits, loaded = 0 }: PlanRequest):
     return gpu.shared ? amount <= available : processMemory <= available;
   };
 
-  // Graphics that share the main memory generated text more slowly than the processor in tests.
-  const useGpu = limits.device === 'gpu' || (limits.device === 'auto' && gpu?.shared === false);
+  // In tests, graphics that share the main memory were slower than the processor at writing text,
+  // but three times faster at creating vectors.
+  const isFaster = gpu !== null && (!gpu.shared || kind !== 'llm');
+  const useGpu = limits.device === 'gpu' || (limits.device === 'auto' && isFaster);
   const devices: Device[] = useGpu ? ['gpu', 'cpu'] : ['cpu'];
 
   const wanted = limits.contextSize || defaultContextSize;

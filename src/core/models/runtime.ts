@@ -23,6 +23,8 @@ interface RuntimeOptions {
 
 export interface UseOptions {
   priority: Priority;
+  /** Used instead of the chosen model. */
+  model?: Model;
   signal?: AbortSignal | undefined;
   /** Called if a model has to be loaded first, which can take several seconds. */
   onLoading?: (() => void) | undefined;
@@ -93,7 +95,7 @@ export class AiRuntime {
 
   #use<Value>(
     kind: ModelKind,
-    { priority, signal, onLoading }: UseOptions,
+    { priority, signal, onLoading, model }: UseOptions,
     work: (loaded: Loaded, signal: AbortSignal) => Promise<Value>,
   ): Promise<Value> {
     return this.#lock.run(
@@ -101,7 +103,10 @@ export class AiRuntime {
       async (taskSignal) => {
         clearTimeout(this.#idleTimer);
         try {
-          const loaded = await this.#ensureLoaded(kind, onLoading);
+          const loaded = await this.#ensureLoaded(
+            model ?? this.#options.requireModel(kind),
+            onLoading,
+          );
           taskSignal.throwIfAborted();
           return await work(loaded, taskSignal);
         } catch (error) {
@@ -114,9 +119,9 @@ export class AiRuntime {
     );
   }
 
-  async #ensureLoaded(kind: ModelKind, onLoading?: () => void): Promise<Loaded> {
-    const { provider, requireModel, settings } = this.#options;
-    const model = requireModel(kind);
+  async #ensureLoaded(model: Model, onLoading?: () => void): Promise<Loaded> {
+    const { provider, settings } = this.#options;
+    const { kind } = model;
     const { cpuThreads: threads, modelMemoryLimitGb, contextSize, ...current } = settings();
     const limits = {
       modelMemoryLimitGb,
@@ -139,6 +144,7 @@ export class AiRuntime {
       const others = [...this.#loaded.values()];
       return loadAsPlanned(
         {
+          kind,
           needs: model.metadata.needs,
           hardware: await this.#options.detectHardware(),
           limits,

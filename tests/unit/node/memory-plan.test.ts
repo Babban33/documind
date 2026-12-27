@@ -5,7 +5,7 @@ import {
   type ModelLimits,
   planModel,
   type PlanRequest,
-} from '../../../src/core/ai/memory-plan';
+} from '../../../src/core/models/memory-plan';
 
 const gb = 1024 ** 3;
 type Hardware = PlanRequest['hardware'];
@@ -41,26 +41,40 @@ test.each([
   ['a small model on a workstation', small, workstation, 'gpu', 8192],
   ['a large model on a workstation', large, workstation, 'gpu', 8192],
 ])('loads %s', (_name, needs, hardware, device, contextSize) => {
-  const plan = planModel({ needs, hardware, limits: automatic });
+  const plan = planModel({ kind: 'llm', needs, hardware, limits: automatic });
   expect(plan).toMatchObject({ fits: true, device, contextSize });
 });
 
 test('uses the main memory if the graphics memory is too small', () => {
   const gpu = { name: 'Small', memory: memory(8, 7), shared: false };
-  const plan = planModel({ needs: large, hardware: { ...workstation, gpu }, limits: automatic });
+  const plan = planModel({
+    kind: 'llm',
+    needs: large,
+    hardware: { ...workstation, gpu },
+    limits: automatic,
+  });
   expect(plan).toMatchObject({ fits: true, device: 'cpu' });
 });
 
-test('uses shared graphics only if the user chooses it', () => {
+test('uses shared graphics for vectors, and for text only if the user chooses it', () => {
   const limits: ModelLimits = { ...automatic, device: 'gpu' };
-  expect(planModel({ needs: small, hardware: office, limits })).toMatchObject({ device: 'gpu' });
+  expect(planModel({ kind: 'llm', needs: small, hardware: office, limits })).toMatchObject({
+    device: 'gpu',
+  });
+  const embedding = { kind: 'embedding' as const, needs: model(0.1), hardware: office };
+  expect(planModel({ ...embedding, limits: automatic })).toMatchObject({ device: 'gpu' });
+  expect(planModel({ ...embedding, limits: { ...automatic, device: 'cpu' } })).toMatchObject({
+    device: 'cpu',
+  });
   const busy = { ...office, memory: memory(12, 1) };
-  expect(planModel({ needs: small, hardware: busy, limits })).toMatchObject({ fits: false });
+  expect(planModel({ kind: 'llm', needs: small, hardware: busy, limits })).toMatchObject({
+    fits: false,
+  });
 });
 
 test('tells a model that never fits from one that does not fit now', () => {
   const plan = (needs: PlanRequest['needs'], hardware: Hardware) =>
-    planModel({ needs, hardware, limits: automatic });
+    planModel({ kind: 'llm', needs, hardware, limits: automatic });
   expect(plan(large, office)).toMatchObject({ fits: false, reason: 'too-large' });
   expect(plan(medium, old)).toMatchObject({ fits: false, reason: 'too-large' });
   expect(plan(medium, { ...office, memory: memory(12, 3) })).toMatchObject({
@@ -72,6 +86,7 @@ test('tells a model that never fits from one that does not fit now', () => {
 test('respects the limits of the user', () => {
   const plan = (limits: Partial<ModelLimits>, loaded = 0) =>
     planModel({
+      kind: 'llm',
       needs: small,
       hardware: workstation,
       limits: { ...automatic, device: 'cpu', ...limits },
@@ -90,7 +105,7 @@ test('respects the limits of the user', () => {
 
 test('uses a shorter context if memory is low', () => {
   const hardware = { ...office, memory: memory(12, 2.62) };
-  const plan = planModel({ needs: small, hardware, limits: automatic });
+  const plan = planModel({ kind: 'llm', needs: small, hardware, limits: automatic });
   expect(plan).toMatchObject({ fits: true, contextSize: 4096 });
 });
 
@@ -100,7 +115,7 @@ test('loads on the processor after the graphics processor failed', async () => {
     device === 'gpu' ? Promise.reject(failure) : Promise.resolve(device),
   );
   const onGpuFailed = vi.fn();
-  const request = { needs: small, hardware: workstation, limits: automatic };
+  const request = { kind: 'llm' as const, needs: small, hardware: workstation, limits: automatic };
   await expect(loadAsPlanned(request, load, onGpuFailed)).resolves.toBe('cpu');
   expect(onGpuFailed).toHaveBeenCalledExactlyOnceWith(failure);
 
@@ -112,7 +127,7 @@ test('loads on the processor after the graphics processor failed', async () => {
 
 test('does not load a model that does not fit', async () => {
   const load = vi.fn();
-  const request = { needs: large, hardware: office, limits: automatic };
+  const request = { kind: 'llm' as const, needs: large, hardware: office, limits: automatic };
   await expect(loadAsPlanned(request, load, vi.fn())).rejects.toMatchObject({
     code: 'MODEL_TOO_LARGE',
   });

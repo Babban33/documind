@@ -1,6 +1,6 @@
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import { onTestFinished } from 'vitest';
-import { RemoteProvider } from '../../../src/core/ai/remote-provider';
+import { RemoteProvider } from '../../../src/core/models/remote-provider';
 import { RpcPeer, type RpcPort } from '../../../src/node-shared/rpc';
 import type { AiService } from '../../../src/node-shared/services';
 import { FakeProvider } from './fake-provider';

@@ -20,10 +20,10 @@ import { Languages } from './library/languages';
 import { Library } from './library/library';
 import { Recognition } from './library/recognition';
 import { DocumentViewer } from './library/viewer';
-import { HardwareDetector } from './ai/hardware';
-import { Models } from './ai/models';
-import { RemoteProvider } from './ai/remote-provider';
-import { AiRuntime } from './ai/runtime';
+import { HardwareDetector } from './models/hardware';
+import { Models } from './models/models';
+import { RemoteProvider } from './models/remote-provider';
+import { AiRuntime } from './models/runtime';
 import { SettingsStore } from './settings';
 import { Workers } from './workers';
 
