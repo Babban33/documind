@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
 import type { DocumentFilter } from '../../shared/domain/library';
 import type { Database } from '../db/database';
 import { documents } from '../db/schema';
@@ -10,10 +10,11 @@ const matchStart = '\u0001';
 const matchEnd = '\u0002';
 
 /** Passages of documents that match a filter. */
-export const chunksWhere = (filter: DocumentFilter) => sql`
-  chunks.document_id IN (
-    SELECT ${documents.id} FROM ${documents} WHERE ${matchesFilter(filter) ?? sql`1`}
-  )`;
+export function chunksWhere(filter: DocumentFilter): SQL {
+  const condition = matchesFilter(filter);
+  if (!condition) return sql`1`;
+  return sql`chunks.document_id IN (SELECT ${documents.id} FROM ${documents} WHERE ${condition})`;
+}
 
 /** Finds passages by their words. SQLite keeps this index in step with the passages. */
 export class KeywordIndex {

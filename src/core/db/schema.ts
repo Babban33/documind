@@ -172,7 +172,8 @@ export const chunks = sqliteTable(
     uniqueIndex('chunks_ordinal').on(table.versionId, table.ordinal),
     index('chunks_document').on(table.documentId),
     index('chunks_segment').on(table.segmentId),
-    index('chunks_hash').on(table.hash),
+    // Also holds the document, so that vector search can apply filters without reading the text.
+    index('chunks_hash').on(table.hash, table.documentId),
   ],
 );
 
@@ -276,7 +277,7 @@ export const jobs = sqliteTable(
   },
   (table) => [
     // The order in which the queue takes its next job.
-    index('jobs_queue').on(table.status, desc(table.priority), table.id),
+    index('jobs_queue').on(table.status, table.kind, desc(table.priority), table.id),
     index('jobs_document').on(table.documentId),
     uniqueIndex('jobs_active_key')
       .on(table.key)

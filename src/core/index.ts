@@ -25,8 +25,11 @@ import { Models } from './models/models';
 import { RemoteProvider } from './models/remote-provider';
 import { AiRuntime } from './models/runtime';
 import { Chunking } from './search/chunking';
+import { Embeddings } from './search/embeddings';
+import { Indexing } from './search/indexing';
 import { KeywordIndex } from './search/keyword-index';
 import { Search } from './search/search';
+import { ExactVectorIndex } from './search/vector-index';
 import { SettingsStore } from './settings';
 import { Workers } from './workers';
 
@@ -45,57 +48,6 @@ const db = openDatabase({
 });
 
 const settings = new SettingsStore(db);
-
-const store = new ContentStore(join(config.dataFolder, 'originals'));
-const library = new Library(db, store);
-const importer = new Importer({ db, store, queue: () => queue });
-
-const scanner = new FolderScanner({ db, importer, ownFolder: config.dataFolder });
-
-const extraction = new Extraction({
-  db,
-  store,
-  parsers: { get: (name) => workers.get(name), stop: (name) => workers.stop(name) },
-  onExtracted: (documentId, versionId, { pagesToRecognise: pages }) => {
-    // The digital text can be searched while its scanned pages are still being read.
-    chunking.add(documentId, versionId, 'extracted');
-    if (pages.length === 0) return;
-    const key = `recognise:${versionId}`;
-    queue.add({ kind: 'recognise', key, documentId, payload: { versionId, pages } });
-  },
-});
-
-const chunking = new Chunking({
-  db,
-  queue: () => queue,
-  onChunked: (documentId) => library.setReady(documentId),
-});
-
-const search = new Search({ db, library, keywords: new KeywordIndex(db) });
-
-const languages = new Languages(join(config.dataFolder, 'languages'));
-const recognition = new Recognition({
-  db,
-  store,
-  languages: () => languages.files(settings.current.ocrLanguages),
-  reader: {
-    get: () => workers.get('recogniser'),
-    stop: () => workers.stop('recogniser'),
-  },
-  onRecognised: (documentId, versionId) => chunking.add(documentId, versionId, 'recognised'),
-  onPageFailed: (error) => log.error('page-not-recognised', error),
-});
-
-const viewer = new DocumentViewer({
-  db,
-  store,
-  library,
-  copiesFolder: join(config.dataFolder, 'opened'),
-  parser: {
-    call: async (method, input) => (await workers.get<ParserService>('viewer')).call(method, input),
-    stop: () => workers.stop('viewer'),
-  },
-});
 
 const hardware = new HardwareDetector({
   dataFolder: config.dataFolder,
@@ -129,6 +81,66 @@ const ai: AiRuntime = new AiRuntime({
   onGpuFailed: (error) => log.error('gpu-failed', error),
 });
 
+const store = new ContentStore(join(config.dataFolder, 'originals'));
+const library = new Library(db, store);
+const importer = new Importer({ db, store, queue: () => queue });
+
+const scanner = new FolderScanner({ db, importer, ownFolder: config.dataFolder });
+
+const extraction = new Extraction({
+  db,
+  store,
+  parsers: { get: (name) => workers.get(name), stop: (name) => workers.stop(name) },
+  onExtracted: (documentId, versionId, { pagesToRecognise: pages }) => {
+    // The digital text can be searched while its scanned pages are still being read.
+    chunking.add(documentId, versionId, 'extracted');
+    if (pages.length === 0) return;
+    const key = `recognise:${versionId}`;
+    queue.add({ kind: 'recognise', key, documentId, payload: { versionId, pages } });
+  },
+});
+
+const chunking = new Chunking({
+  db,
+  queue: () => queue,
+  onChunked: (documentId, versionId) => indexing.add(documentId, versionId),
+});
+
+const vectorIndex = new ExactVectorIndex(db);
+const embeddings = new Embeddings({ db, runtime: ai });
+const indexing = new Indexing({
+  db,
+  queue: () => queue,
+  embeddings,
+  index: vectorIndex,
+  chosenModel: () => models.default('embedding'),
+});
+const search = new Search({ db, library, keywords: new KeywordIndex(db) });
+
+const languages = new Languages(join(config.dataFolder, 'languages'));
+const recognition = new Recognition({
+  db,
+  store,
+  languages: () => languages.files(settings.current.ocrLanguages),
+  reader: {
+    get: () => workers.get('recogniser'),
+    stop: () => workers.stop('recogniser'),
+  },
+  onRecognised: (documentId, versionId) => chunking.add(documentId, versionId, 'recognised'),
+  onPageFailed: (error) => log.error('page-not-recognised', error),
+});
+
+const viewer = new DocumentViewer({
+  db,
+  store,
+  library,
+  copiesFolder: join(config.dataFolder, 'opened'),
+  parser: {
+    call: async (method, input) => (await workers.get<ParserService>('viewer')).call(method, input),
+    stop: () => workers.stop('viewer'),
+  },
+});
+
 const notifyInterval = 250;
 let notification: NodeJS.Timeout | undefined;
 /** Tells the interface that something changed, but not more often than it can draw. */
@@ -149,13 +161,24 @@ const queue: JobQueue = new JobQueue({
     extract: extraction.job,
     recognise: recognition.job,
     chunk: chunking.job,
+    embed: indexing.embedJob,
+    reindex: indexing.reindexJob,
     // Shares a lane with `import`, so that it never deletes a file that is being added.
-    cleanup: { lane: 'files', run: () => library.removeUnusedContent() },
+    cleanup: {
+      lane: 'files',
+      run: async () => {
+        await library.removeUnusedContent();
+        vectorIndex.prune();
+      },
+    },
   },
   laneLimit: (lane) => (lane === 'parse' ? settings.current.processingConcurrency : 1),
   onChange: libraryChanged,
   onUnexpectedError: (job, error) => log.error('job-failed', error, { kind: job.kind }),
 });
+
+/** Work that a person started, directly or by adding documents. */
+const visibleWork = ['scan', 'import', 'extract', 'recognise', 'chunk', 'embed', 'reindex'];
 
 const handlers: ServiceHandlers<CoreService> = {
   'privacy.check': async () => {
@@ -180,8 +203,7 @@ const handlers: ServiceHandlers<CoreService> = {
     libraryChanged();
   },
   'activity.get': () => library.activity(),
-  'activity.cancel': () =>
-    void queue.cancel({ kinds: ['scan', 'import', 'extract', 'recognise', 'chunk'] }),
+  'activity.cancel': () => void queue.cancel({ kinds: visibleWork }),
   'folders.list': () => library.folders(),
   'folders.scan': async ({ folderId }) => {
     await importer.importPaths([library.sourcePathOf(folderId)]);
@@ -202,10 +224,20 @@ const handlers: ServiceHandlers<CoreService> = {
   },
   'documents.reprocess': ({ documentIds }) => importer.reprocess(documentIds),
 
-  addModels: ({ paths, copy }) => models.add(paths, copy),
+  addModels: async ({ paths, copy }) => {
+    const result = await models.add(paths, copy);
+    indexing.update();
+    return result;
+  },
   'models.list': () => models.list(),
-  'models.setDefault': ({ modelId }) => models.setDefault(modelId),
-  'models.remove': ({ modelId }) => models.remove(modelId),
+  'models.setDefault': ({ modelId }) => {
+    models.setDefault(modelId);
+    indexing.update();
+  },
+  'models.remove': async ({ modelId }) => {
+    await models.remove(modelId);
+    indexing.update();
+  },
 
   'languages.list': () => languages.list(),
   'languages.remove': async ({ code }) => {
@@ -236,7 +268,10 @@ onConnect((peer, port) => {
     queue.add({ kind: 'cleanup', key: 'cleanup' });
     void viewer.prepare();
     void modelStore.prepare();
-    void store.prepare().then(() => queue.start());
+    void store.prepare().then(() => {
+      queue.start();
+      indexing.update();
+    });
   } else if (peer !== 'core') {
     workers.connected(peer, port);
   }

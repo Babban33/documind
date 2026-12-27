@@ -90,7 +90,7 @@ export class JobQueue {
       .onConflictDoNothing()
       .run();
     this.#options.onChange();
-    this.wake();
+    this.wake(this.#options.handlers[kind]?.lane);
   }
 
   /** Resolves when the running ones have ended. */
@@ -131,35 +131,41 @@ export class JobQueue {
     return counts;
   }
 
-  /** Starts as many waiting jobs as the lane limits allow. */
-  wake(): void {
+  /** Starts as many waiting jobs as the limits allow, in one lane or in all of them. */
+  wake(onlyLane?: string): void {
     if (this.#paused) return;
     const lanes = Map.groupBy(
       Object.entries(this.#options.handlers),
       ([, handler]) => handler.lane,
     );
     for (const [lane, handlers] of lanes) {
+      if (onlyLane !== undefined && lane !== onlyLane) continue;
       const active = [...this.#running.values()].filter((job) => job.lane === lane).length;
       const free = this.#options.laneLimit(lane) - active;
       if (free <= 0) continue;
-      const next = this.#options.db
-        .select()
-        .from(jobs)
-        .where(
-          and(
-            eq(jobs.status, 'queued'),
-            inArray(
-              jobs.kind,
-              handlers.map(([kind]) => kind),
-            ),
-            notInArray(jobs.id, [...this.#running.keys()]),
-          ),
-        )
-        .orderBy(desc(jobs.priority), asc(jobs.id))
-        .limit(free)
-        .all();
-      for (const job of next) this.#start(job, lane);
+      handlers
+        .flatMap(([kind]) => this.#next(kind, free))
+        .sort((a, b) => b.priority - a.priority || a.id - b.id)
+        .slice(0, free)
+        .forEach((job) => this.#start(job, lane));
     }
+  }
+
+  /** One query for each kind, because thousands of jobs of another kind can be waiting. */
+  #next(kind: string, limit: number): Job[] {
+    return this.#options.db
+      .select()
+      .from(jobs)
+      .where(
+        and(
+          eq(jobs.status, 'queued'),
+          eq(jobs.kind, kind),
+          notInArray(jobs.id, [...this.#running.keys()]),
+        ),
+      )
+      .orderBy(desc(jobs.priority), asc(jobs.id))
+      .limit(limit)
+      .all();
   }
 
   #start(job: Job, lane: string): void {
@@ -216,7 +222,7 @@ export class JobQueue {
     if (delay > 0 && !this.#paused) await new Promise((resolve) => setTimeout(resolve, delay));
     this.#running.delete(job.id);
     onChange();
-    this.wake();
+    this.wake(handler.lane);
   }
 
   #requeue(job: Job, attempts: number): void {

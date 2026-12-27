@@ -11,6 +11,8 @@ const stages: Record<string, string> = {
   extract: 'Reading',
   recognise: 'Recognising text in',
   chunk: 'Indexing',
+  embed: 'Preparing search by meaning for',
+  reindex: 'Preparing search by meaning',
   cleanup: 'Tidying up',
 };
 
