@@ -1,3 +1,4 @@
+import { constants, setPriority } from 'node:os';
 import { isNetworkBlocked } from '../node-shared/network-probe';
 import type { ServiceHandlers } from '../node-shared/rpc';
 import type { ParserService } from '../node-shared/services';
@@ -7,6 +8,12 @@ import { AppError } from '../shared/errors';
 import type { Extractor } from './extractor';
 
 const { config, onConnect, createPeer } = startBackgroundProcess('parser');
+
+// The user's own work comes first. Only the viewer has someone waiting for it.
+const { PRIORITY_BELOW_NORMAL, PRIORITY_LOW, PRIORITY_NORMAL } = constants.priority;
+const priorities: Record<string, number> = { viewer: PRIORITY_NORMAL, recogniser: PRIORITY_LOW };
+const name = process.argv.find((value) => value.startsWith('--name='))?.slice('--name='.length);
+setPriority(priorities[name ?? ''] ?? PRIORITY_BELOW_NORMAL);
 
 // pdf.js treats every Electron process except the main one as a browser page. This process has no
 // page, so it needs the behaviour for Node.
@@ -19,6 +26,7 @@ const extractors: Partial<Record<DocumentType, () => Promise<Extractor>>> = {
   xlsx: async () => (await import('./sheet')).extractWorkbook,
   xls: async () => (await import('./sheet')).extractWorkbook,
   csv: async () => (await import('./sheet')).extractCsv,
+  image: async () => (await import('./image')).extractImage,
   txt: async () => (await import('./text')).extractText,
   markdown: async () => (await import('./text')).extractMarkdown,
 };
@@ -26,6 +34,11 @@ const extractors: Partial<Record<DocumentType, () => Promise<Extractor>>> = {
 const handlers: ServiceHandlers<ParserService> = {
   isNetworkBlocked: () => isNetworkBlocked(),
   drawPage: async (input) => (await import('./viewer')).drawPage(input),
+  recognise: async ({ path, languages }) => {
+    const { openPicture } = await import('./picture');
+    const { recognise } = await import('./ocr');
+    return recognise(await openPicture(path), languages);
+  },
   readCells: async (input) => (await import('./viewer')).readCells(input),
   extract: async ({ path, name, type }, { signal, emit }) => {
     const load = extractors[type];

@@ -1,18 +1,26 @@
 import type { DocumentType } from '../shared/domain/documents';
 import type { ExtractionPart, ExtractionResult } from '../shared/domain/extraction';
 import type { ImportResult } from '../shared/domain/library';
+import type { TextBox } from '../shared/domain/location';
 import type { Settings } from '../shared/domain/settings';
 import type { ViewedCells, ViewedPage } from '../shared/domain/viewer';
 import type { AppEvents, EventName, Method, Output, ParsedInput } from '../shared/ipc/contract';
 
 export const parserNames = ['parser-1', 'parser-2', 'parser-3', 'parser-4'] as const;
 export type ParserName = (typeof parserNames)[number];
-/** `viewer` reads pages and cells for the screen, so that background work never delays it. */
-export type WorkerName = ParserName | 'viewer' | 'ai';
+/**
+ * `viewer` reads pages and cells for the screen, so that background work never delays it.
+ * `recogniser` reads the text in pictures.
+ */
+export type WorkerName = ParserName | 'viewer' | 'recogniser' | 'ai';
 
 /** Requests from the interface that the main process answers itself. */
 export type HostMethod =
-  'app.info' | 'import.chooseFiles' | 'import.chooseFolder' | 'viewer.openExternally';
+  | 'app.info'
+  | 'import.chooseFiles'
+  | 'import.chooseFolder'
+  | 'languages.choose'
+  | 'viewer.openExternally';
 /** Requests from the interface that the main process passes to the core process. */
 export type CoreMethod = Exclude<Method, HostMethod>;
 
@@ -22,6 +30,8 @@ export type CoreService = {
 } & {
   /** Adds files and folders. The paths come from the user's own choice in the main process. */
   importPaths: { input: { paths: string[] }; output: ImportResult };
+  /** Installs a language file that the user chose. */
+  addLanguage: { input: { path: string }; output: void };
   /** Makes a temporary copy of a stored document and returns its path. */
   exportCopy: { input: { documentId: number; versionNumber: number }; output: string };
 };
@@ -43,6 +53,12 @@ export type WorkerService = {
   isNetworkBlocked: { input: null; output: boolean };
 };
 
+/** A language file of the Tesseract project, which can be compressed. */
+export interface LanguageFile {
+  code: string;
+  path: string;
+}
+
 interface StoredFile {
   path: string;
   type: DocumentType;
@@ -53,6 +69,11 @@ export type ParserService = WorkerService & {
   drawPage: {
     input: StoredFile & { page: number; width: number };
     output: Pick<ViewedPage, 'image' | 'width' | 'height'>;
+  };
+  /** Finds the text in an image or in the picture of a page. */
+  recognise: {
+    input: StoredFile & { page: number; languages: LanguageFile[] };
+    output: { text: string; boxes: TextBox[] };
   };
   readCells: {
     input: StoredFile & { sheet: string | undefined; firstRow: number; rowCount: number };

@@ -13,11 +13,15 @@ import {
 import { FolderScanner } from '../../../src/core/library/folder-scanner';
 import { Importer } from '../../../src/core/library/importer';
 import { Library } from '../../../src/core/library/library';
+import { Recognition, type RecognitionOptions } from '../../../src/core/library/recognition';
 import { temporaryFolder } from './temporary-folder';
 
 interface SetUpOptions {
   /** Without parsers, documents wait after they are stored. */
   parsers?: ParserPool;
+  /** Answers `recognise` requests. */
+  reader?: RecognitionOptions['reader'];
+  pageLimitMs?: number;
   /** Files that are copied at the same time. */
   importLimit?: number;
   silenceLimitMs?: number;
@@ -25,7 +29,13 @@ interface SetUpOptions {
 }
 
 /** A library with a real database and content store, and a folder for the user's files. */
-export async function setUpLibrary({ parsers, importLimit = 1, ...limits }: SetUpOptions = {}) {
+export async function setUpLibrary({
+  parsers,
+  reader,
+  pageLimitMs = 10_000,
+  importLimit = 1,
+  ...limits
+}: SetUpOptions = {}) {
   const folder = temporaryFolder();
   const source = join(folder, 'source');
   await mkdir(source);
@@ -41,12 +51,25 @@ export async function setUpLibrary({ parsers, importLimit = 1, ...limits }: SetU
   const extracted = vi.fn<ExtractionOptions['onExtracted']>();
   const extraction =
     parsers && new Extraction({ db, store, parsers, onExtracted: extracted, ...limits });
+  const recognised = vi.fn<RecognitionOptions['onRecognised']>();
+  const recognition =
+    reader &&
+    new Recognition({
+      db,
+      store,
+      languages: () => Promise.resolve([]),
+      reader,
+      onRecognised: recognised,
+      onPageFailed: () => undefined,
+      pageLimitMs,
+    });
   const queue: JobQueue = new JobQueue({
     db,
     handlers: {
       scan: scanner.job,
       import: importer.importJob,
       ...(extraction ? { extract: extraction.job } : {}),
+      ...(recognition ? { recognise: recognition.job } : {}),
       cleanup: { lane: 'files', run: () => library.removeUnusedContent() },
     },
     laneLimit: (lane) => (lane === 'files' ? importLimit : 1),
@@ -102,5 +125,6 @@ export async function setUpLibrary({ parsers, importLimit = 1, ...limits }: SetU
     documents,
     issues,
     extracted,
+    recognised,
   };
 }

@@ -105,7 +105,7 @@ test('stops a parser that no longer reacts, and continues with other files', asy
             return Promise.resolve();
           });
         })
-      : Promise.resolve(result),
+      : Promise.resolve({ unitCount: null, pagesToRecognise: [] }),
   );
   await add(await write('stuck.pdf', '%PDF-'), await write('fine.txt', 'text'));
   expect(stop).toHaveBeenCalledTimes(1);
@@ -128,7 +128,7 @@ test('removing a document stops its parser', async () => {
   });
   await importer.importPaths([await write('a.pdf', '%PDF-')]);
   await started.promise;
-  queue.cancel({ documentIds: [1] });
+  void queue.cancel({ documentIds: [1] });
   library.remove([1]);
   await vi.waitFor(() => expect(stop).toHaveBeenCalled());
   expect(db.select().from(documents).all()).toEqual([]);

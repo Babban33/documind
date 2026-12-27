@@ -2,6 +2,7 @@ import type { Settings } from '@shared/domain/settings';
 import { Field, Select } from '../../components/field';
 import { Page } from '../../components/page';
 import { ErrorState, LoadingState } from '../../components/states';
+import { RecognitionLanguages } from './recognition-languages';
 import { useSettings, useUpdateSettings } from './settings-queries';
 
 export default function SettingsPage() {
@@ -30,6 +31,10 @@ export default function SettingsPage() {
               </Select>
             )}
           </Field>
+          <RecognitionLanguages
+            selected={settings.ocrLanguages}
+            onChange={(changes) => update.mutate(changes)}
+          />
         </div>
       )}
     </Page>

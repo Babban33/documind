@@ -8,6 +8,7 @@ import {
   type ImportIssue,
   type ImportResult,
 } from '../domain/library';
+import type { RecognitionLanguage } from '../domain/languages';
 import { locationSchema } from '../domain/location';
 import { type Settings, settingsSchema } from '../domain/settings';
 import type { OpenedDocument, ViewedCells, ViewedPage, ViewedSegment } from '../domain/viewer';
@@ -69,6 +70,11 @@ export const contract = {
   'documents.remove': method<void>()(documentIds),
   /** Reads the documents again from the stored copy. */
   'documents.reprocess': method<void>()(documentIds),
+
+  'languages.list': method<RecognitionLanguage[]>()(nothing),
+  /** Lets the user choose a language file. */
+  'languages.choose': method<void>()(nothing),
+  'languages.remove': method<void>()(z.object({ code: z.string() }).strict()),
 
   /** Describes one version of a document, and finds where a location is in its text. */
   'viewer.open': method<OpenedDocument>()(

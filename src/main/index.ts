@@ -54,6 +54,14 @@ function createMainWindow(supervisor: Supervisor, log: Logger): BrowserWindow {
       });
       return canceled ? null : importPaths(filePaths);
     },
+    'languages.choose': async () => {
+      const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+        properties: ['openFile'],
+        filters: [{ name: 'Language files', extensions: ['traineddata', 'gz'] }],
+      });
+      const [path] = filePaths;
+      if (!canceled && path) await supervisor.core.call('addLanguage', { path });
+    },
     'viewer.openExternally': async (version) => {
       const problem = await shell.openPath(await supervisor.core.call('exportCopy', version));
       if (problem) throw new AppError('OPEN_FAILED');

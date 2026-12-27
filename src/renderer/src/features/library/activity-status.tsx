@@ -9,6 +9,7 @@ const stages: Record<string, string> = {
   scan: 'Looking for documents in',
   import: 'Copying',
   extract: 'Reading',
+  recognise: 'Recognising text in',
   cleanup: 'Tidying up',
 };
 

@@ -50,6 +50,10 @@ const messages = {
     message: 'There is not enough free disk space.',
     action: 'Free some space, then process the document again.',
   },
+  LANGUAGE_INVALID: {
+    message: 'This is not a language file that text recognition can use.',
+    action: 'Choose a file named like "deu.traineddata" from the Tesseract project.',
+  },
   OPEN_FAILED: {
     message: 'No application could open the file.',
     action: 'Choose a default application for this type of file in your system settings.',

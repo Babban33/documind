@@ -1,6 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { lowConfidence } from '@shared/domain/location';
 import { findPassage, type ViewedPage } from '@shared/domain/viewer';
 import { IconButton } from '../../components/button';
 import { TextInput } from '../../components/field';
@@ -72,6 +73,11 @@ export function PageViewer({ opened, target }: ViewerProps) {
           />
         ) : (
           <span />
+        )}
+        {opened.document.ocrConfidence !== null && (
+          <p className="text-text-muted">
+            Text was recognised from a picture. Words with an orange line can be wrong.
+          </p>
         )}
         <div className="flex">
           {zoomButton('Zoom out', -1, ZoomOut)}
@@ -216,6 +222,19 @@ function TextLayer({ page, excerpt }: { page: ViewedPage; excerpt: string | unde
           className="fill-[#fde68a] mix-blend-multiply"
         />
       ))}
+      {boxes
+        .filter(({ confidence = 100 }) => confidence < lowConfidence)
+        .map((box) => (
+          <rect
+            key={box.start}
+            data-testid="uncertain"
+            x={box.x * width}
+            y={(box.y + box.height) * height}
+            width={box.width * width}
+            height={Math.max(2, height / 500)}
+            className="fill-[#d97706]"
+          />
+        ))}
       {boxes.map(
         (box) =>
           // Turned text would not match its picture.

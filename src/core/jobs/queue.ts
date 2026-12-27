@@ -93,7 +93,8 @@ export class JobQueue {
     this.wake();
   }
 
-  cancel(filter: { documentIds?: number[]; kinds?: string[] } = {}): void {
+  /** Resolves when the running ones have ended. */
+  async cancel(filter: { documentIds?: number[]; kinds?: string[] } = {}): Promise<void> {
     const active = this.#options.db
       .select()
       .from(jobs)
@@ -105,12 +106,18 @@ export class JobQueue {
         ),
       )
       .all();
+    const ending: Promise<void>[] = [];
     for (const job of active) {
       const running = this.#running.get(job.id);
-      if (running) running.controller.abort();
-      else this.#end(job, 'cancelled', undefined);
+      if (running) {
+        running.controller.abort();
+        ending.push(running.finished);
+      } else {
+        this.#end(job, 'cancelled', undefined);
+      }
     }
     this.#options.onChange();
+    await Promise.all(ending);
   }
 
   counts(): Record<JobStatus, number> {
