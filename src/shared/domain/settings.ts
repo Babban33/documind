@@ -1,0 +1,35 @@
+import { z } from 'zod';
+
+/** Zero means that DocuMind chooses a value for this computer. */
+const automatic = 0;
+
+export const settingsSchema = z
+  .object({
+    theme: z.enum(['system', 'light', 'dark']),
+    /** Documents processed at the same time. */
+    processingConcurrency: z.number().int().min(1).max(4),
+    /** Two or three letter codes of installed recognition languages. */
+    ocrLanguages: z.array(z.string().regex(/^[a-z_]{3,12}$/i)).min(1),
+    modelMemoryLimitGb: z.number().min(0).max(512),
+    cpuThreads: z.number().int().min(0).max(256),
+    device: z.enum(['auto', 'cpu', 'gpu']),
+    contextSize: z.number().int().min(0).max(262_144),
+    temperature: z.number().min(0).max(1.5),
+    /** Minutes without use before a model leaves memory. */
+    unloadAfterMinutes: z.number().int().min(1).max(240),
+  })
+  .strict();
+
+export type Settings = z.infer<typeof settingsSchema>;
+
+export const defaultSettings: Settings = {
+  theme: 'system',
+  processingConcurrency: 2,
+  ocrLanguages: ['eng'],
+  modelMemoryLimitGb: automatic,
+  cpuThreads: automatic,
+  device: 'auto',
+  contextSize: automatic,
+  temperature: 0.2,
+  unloadAfterMinutes: 10,
+};

@@ -10,6 +10,7 @@ const shipped = new Set([
   'BSD-3-Clause',
   'ISC',
   'MIT',
+  'OFL-1.1',
 ]);
 // Build and test tools are not distributed, so these are also acceptable for them.
 const developmentOnly = new Set([

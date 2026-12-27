@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { type Settings, settingsSchema } from '../domain/settings';
 import type { ErrorDetails } from '../errors';
 
 interface MethodDefinition<Input extends z.ZodTypeAny, Output> {
@@ -20,6 +21,8 @@ export const contract = {
   'privacy.check': method<{ main: boolean; core: boolean; parser: boolean; ai: boolean }>()(
     nothing,
   ),
+  'settings.get': method<Settings>()(nothing),
+  'settings.update': method<Settings>()(settingsSchema.partial()),
 };
 
 /** Messages that the application sends to the interface without a request. */

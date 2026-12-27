@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { APP_NAME } from '@shared/app-info';
 import type { Method, ParsedInput } from '@shared/ipc/contract';
-import { app, BrowserWindow, dialog, Menu, session } from 'electron';
+import { app, BrowserWindow, dialog, Menu, nativeTheme, session } from 'electron';
 import { createLogger, type Logger } from '../node-shared/logger';
 import { blockNetworkAccess } from '../node-shared/network-guard';
 import { isNetworkBlocked } from '../node-shared/network-probe';
@@ -74,6 +74,9 @@ function start(log: Logger, reportBlocked: (kind: string) => void): void {
     log,
     handlers: {
       isNetworkBlocked: () => isNetworkBlocked(),
+      setTheme: ({ theme }: HostService['setTheme']['input']) => {
+        nativeTheme.themeSource = theme;
+      },
       sendEvent: ({ name, payload }: HostService['sendEvent']['input']) => {
         sendEvent(window.webContents, name, payload);
       },

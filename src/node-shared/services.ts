@@ -1,3 +1,4 @@
+import type { Settings } from '../shared/domain/settings';
 import type { AppEvents, EventName, Method, Output, ParsedInput } from '../shared/ipc/contract';
 
 export const parserNames = ['parser-1', 'parser-2', 'parser-3', 'parser-4'] as const;
@@ -19,6 +20,7 @@ export type HostService = {
   startWorker: { input: { name: WorkerName }; output: void };
   stopWorker: { input: { name: WorkerName }; output: void };
   isNetworkBlocked: { input: null; output: boolean };
+  setTheme: { input: { theme: Settings['theme'] }; output: void };
   sendEvent: {
     input: { [E in EventName]: { name: E; payload: AppEvents[E] } }[EventName];
     output: void;

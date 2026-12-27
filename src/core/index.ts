@@ -6,6 +6,7 @@ import type { CoreService, HostService, WorkerService } from '../node-shared/ser
 import { startBackgroundProcess } from '../node-shared/worker-process';
 import { openDatabase } from './db/database';
 import { JobQueue } from './jobs/queue';
+import { SettingsStore } from './settings';
 import { Workers } from './workers';
 
 const { config, log, onConnect, createPeer } = startBackgroundProcess('core');
@@ -21,6 +22,8 @@ const db = openDatabase({
   file: join(config.dataFolder, 'library.db'),
   migrationsFolder: join(config.resourcesFolder, 'drizzle'),
 });
+
+const settings = new SettingsStore(db);
 
 const queue = new JobQueue({
   db,
@@ -42,11 +45,14 @@ const handlers: ServiceHandlers<CoreService> = {
     ]);
     return { main, core, parser, ai };
   },
+  'settings.get': () => settings.current,
+  'settings.update': (changes) => settings.update(changes),
 };
 
 onConnect((peer, port) => {
   if (peer === 'host') {
     host = createPeer<HostService>(port, handlers);
+    settings.watch(({ theme }) => void getHost().call('setTheme', { theme }));
     queue.start();
   } else if (peer !== 'core') {
     workers.connected(peer, port);
