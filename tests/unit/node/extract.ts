@@ -16,6 +16,7 @@ export async function extractWith(
   const result = await extractor(path, {
     signal: options.signal ?? new AbortController().signal,
     emit: (part) => parts.push(part),
+    name: 'file.name',
     resourcesFolder: '',
   });
   return { result, parts, segments: parts.flatMap(({ segments = [] }) => segments) };

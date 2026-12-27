@@ -21,7 +21,7 @@ export const extractDocx: Extractor = async (path, context) => {
   if (!names.includes('word/document.xml')) throw new AppError('CONTENT_MISMATCH');
 
   const blocks = toBlocks(await readWordDocument(path));
-  emitGroups(
+  await emitGroups(
     groupBlocks(blocks),
     blocks.length,
     ({ text, first, headings }) => ({

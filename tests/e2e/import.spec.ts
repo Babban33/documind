@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ElectronApplication } from '@playwright/test';
 import { buildPdf } from '../unit/node/pdf-builder';
+import JSZip from 'jszip';
+import * as XLSX from 'xlsx';
 import { expect, test as base } from './application';
 
 const test = base.extend<{ files: string }>({
@@ -15,6 +17,24 @@ const test = base.extend<{ files: string }>({
     await writeFile(join(folder, 'plan.md'), '# Plan');
     await writeFile(join(folder, 'tool.exe'), 'MZ');
     await writeFile(join(folder, 'reports', 'sales.csv'), 'year,total\n2025,10');
+    const word = new JSZip()
+      .file('[Content_Types].xml', '<Types/>')
+      .file(
+        'word/document.xml',
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+          '<w:body><w:p><w:r><w:t>Letter</w:t></w:r></w:p></w:body></w:document>',
+      );
+    await writeFile(
+      join(folder, 'reports', 'letter.docx'),
+      await word.generateAsync({ type: 'nodebuffer' }),
+    );
+    const book = XLSX.utils.book_new(XLSX.utils.aoa_to_sheet([['a', 1]]), 'Sheet');
+    for (const type of ['xlsx', 'xls'] as const) {
+      await writeFile(
+        join(folder, 'reports', `book.${type}`),
+        XLSX.write(book, { type: 'buffer', bookType: type }) as Buffer,
+      );
+    }
     await use(folder);
     await rm(folder, { recursive: true, force: true, maxRetries: 5 });
   },
@@ -84,7 +104,10 @@ test('adds a folder with everything inside it', async ({ app, window, files }) =
   await choose(app, [files]);
   await window.getByRole('button', { name: 'Add folder' }).click();
   const documents = window.getByRole('table', { name: 'Documents' });
-  await expect(documents.getByText('sales.csv')).toBeVisible();
+  const names = ['plan.md', 'sales.csv', 'letter.docx', 'book.xlsx', 'book.xls'];
+  for (const name of names) {
+    await expect(documents.getByRole('row').filter({ hasText: name })).toContainText('Text read');
+  }
   await expect(window.getByText('2 files were not added.')).toBeVisible();
 });
 

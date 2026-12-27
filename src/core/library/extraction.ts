@@ -77,7 +77,7 @@ export class Extraction {
     try {
       result = await this.#read(
         name,
-        { path: store.pathOf(version.blobHash), type: document.type },
+        { path: store.pathOf(version.blobHash), name: document.name, type: document.type },
         signal,
         (part) => {
           parts.add(part);
