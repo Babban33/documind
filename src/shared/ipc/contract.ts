@@ -8,7 +8,9 @@ import {
   type ImportIssue,
   type ImportResult,
 } from '../domain/library';
+import { locationSchema } from '../domain/location';
 import { type Settings, settingsSchema } from '../domain/settings';
+import type { OpenedDocument, ViewedCells, ViewedPage, ViewedSegment } from '../domain/viewer';
 import type { ErrorDetails } from '../errors';
 
 interface MethodDefinition<Input extends z.ZodTypeAny, Output> {
@@ -23,6 +25,7 @@ const method =
 
 const nothing = z.object({}).strict();
 const id = z.number().int().positive();
+const version = z.object({ documentId: id, versionNumber: id }).strict();
 const documentIds = z.object({ documentIds: z.array(id).min(1) }).strict();
 
 /** Every request that the interface can make. The main process rejects anything else. */
@@ -66,6 +69,30 @@ export const contract = {
   'documents.remove': method<void>()(documentIds),
   /** Reads the documents again from the stored copy. */
   'documents.reprocess': method<void>()(documentIds),
+
+  /** Describes one version of a document, and finds where a location is in its text. */
+  'viewer.open': method<OpenedDocument>()(
+    z
+      .object({ documentId: id, versionNumber: id.optional(), target: locationSchema.optional() })
+      .strict(),
+  ),
+  'viewer.segments': method<ViewedSegment[]>()(
+    version.extend({ offset: z.number().int().min(0), limit: z.number().int().min(1).max(200) }),
+  ),
+  /** Draws a page. The width is in pixels. */
+  'viewer.page': method<ViewedPage>()(
+    version.extend({ page: id, width: z.number().int().min(100).max(4000) }),
+  ),
+  'viewer.cells': method<ViewedCells>()(
+    version.extend({
+      /** The first sheet if this is missing. */
+      sheet: z.string().optional(),
+      firstRow: z.number().int().min(0),
+      rowCount: z.number().int().min(1).max(500),
+    }),
+  ),
+  /** Opens a temporary copy in the default application of the system. */
+  'viewer.openExternally': method<void>()(version),
 };
 
 /** Messages that the application sends to the interface without a request. */

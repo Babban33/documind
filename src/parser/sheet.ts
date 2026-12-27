@@ -28,8 +28,15 @@ interface DateParts {
   S: number;
 }
 
+export interface Sheet {
+  /** A CSV file has no sheet name. */
+  name: string | null;
+  /** Reads the cells. An empty sheet has none. */
+  read: () => Grid;
+}
+
 /** Reads the values that the spreadsheet program stored. Formulas are never calculated. */
-export const extractWorkbook: Extractor = async (path, context) => {
+export async function openWorkbook(path: string): Promise<Sheet[]> {
   const content = await readFile(path);
   if (content.subarray(0, 2).toString('latin1') === 'PK') {
     const names = await checkArchive(path);
@@ -52,18 +59,27 @@ export const extractWorkbook: Extractor = async (path, context) => {
   }
 
   const usesDates1904 = workbook.Workbook?.WBProps?.date1904 ?? false;
-  const { SheetNames: names, Sheets: sheets } = workbook;
-  for (const [index, name] of names.entries()) {
-    const sheet = sheets[name];
-    if (!sheet?.['!ref']) continue;
+  return workbook.SheetNames.map((name) => {
+    const sheet = workbook.Sheets[name];
+    return { name, read: () => (sheet?.['!ref'] ? sheetGrid(sheet, usesDates1904) : []) };
+  });
+}
+
+export const extractWorkbook: Extractor = async (path, context) => {
+  const sheets = await openWorkbook(path);
+  for (const [index, { name, read: readSheet }] of sheets.entries()) {
     await emitGrid(
-      sheetGrid(sheet, usesDates1904),
-      { sheet: name, name, progress: [index / names.length, (index + 1) / names.length] },
+      readSheet(),
+      {
+        sheet: name,
+        name: name ?? context.name,
+        progress: [index / sheets.length, (index + 1) / sheets.length],
+      },
       context,
     );
   }
   context.emit({ progress: 1 });
-  return { unitCount: names.length, pagesToRecognise: [] };
+  return { unitCount: sheets.length, pagesToRecognise: [] };
 };
 
 function sheetGrid(sheet: WorkSheet, usesDates1904: boolean): Grid {
@@ -130,15 +146,19 @@ function findDelimiter(text: string): string {
   return best.delimiter;
 }
 
-export const extractCsv: Extractor = async (path, context) => {
+export async function readCsv(path: string): Promise<Grid> {
   const text = cleanText(decodeText(await readFile(path)));
   const delimiter = findDelimiter(text);
   // A damaged line is kept as it is. The other lines are not affected.
-  const { data } = Papa.parse<string[]>(text, { delimiter });
+  const { data } = Papa.parse<string[]>(text.trimEnd(), { delimiter });
   const decimalComma = delimiter === ';' && /(^|;)\s*-?\d{1,3}(\.\d{3})*,\d+\s*(;|$)/m.test(text);
-  const grid = data.map((row) =>
+  return data.map((row) =>
     row.slice(0, maximumColumns).map((value) => interpret(value, decimalComma)),
   );
+}
+
+export const extractCsv: Extractor = async (path, context) => {
+  const grid = await readCsv(path);
   await emitGrid(grid, { sheet: null, name: context.name, progress: [0, 1] }, context);
   context.emit({ progress: 1 });
   return { unitCount: null, pagesToRecognise: [] };

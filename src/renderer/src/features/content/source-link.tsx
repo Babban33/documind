@@ -2,9 +2,10 @@ import type { Source } from '@shared/domain/source';
 import { describeLocation } from '@shared/domain/source';
 import { useNavigation } from '../../app/navigation';
 
-function useOpenSource({ documentId, location, excerpt }: Source) {
+function useOpenSource({ documentId, versionNumber, location, excerpt }: Source) {
   const { navigate } = useNavigation();
-  return () => navigate({ area: 'document', documentId, target: { location, excerpt } });
+  return () =>
+    navigate({ area: 'document', documentId, versionNumber, target: { location, excerpt } });
 }
 
 /** Names the document and place, and opens the passage. */

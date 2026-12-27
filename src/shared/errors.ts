@@ -50,6 +50,10 @@ const messages = {
     message: 'There is not enough free disk space.',
     action: 'Free some space, then process the document again.',
   },
+  OPEN_FAILED: {
+    message: 'No application could open the file.',
+    action: 'Choose a default application for this type of file in your system settings.',
+  },
   DATABASE_NEWER: {
     message: 'Your library was created by a newer version of DocuMind.',
     action: 'Install the latest version.',

@@ -2,6 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { MoreHorizontal } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { DocumentFilter, DocumentItem } from '@shared/domain/library';
+import { useNavigation } from '../../app/navigation';
 import { Button, IconButton } from '../../components/button';
 import { Menu } from '../../components/menu';
 import { ErrorState, LoadingState } from '../../components/states';
@@ -176,7 +177,9 @@ interface DocumentCellsProps {
 }
 
 function DocumentCells(props: DocumentCellsProps) {
-  const { name, folderPath, type, modifiedAt } = props.document;
+  const { id, name, folderPath, type, modifiedAt, versionNumber } = props.document;
+  const { navigate } = useNavigation();
+  const open = () => navigate({ area: 'document', documentId: id });
   return (
     <>
       <span role="cell">
@@ -193,6 +196,7 @@ function DocumentCells(props: DocumentCellsProps) {
           type="button"
           title={name}
           onClick={props.onOpenDetails}
+          onDoubleClick={versionNumber === 0 ? undefined : open}
           className="max-w-full shrink-0 truncate rounded-sm text-left font-medium hover:underline"
         >
           {name}
@@ -213,6 +217,7 @@ function DocumentCells(props: DocumentCellsProps) {
       <span role="cell">
         <Menu
           items={[
+            { label: 'Open', onSelect: open, disabled: versionNumber === 0 },
             { label: 'Show details', onSelect: props.onOpenDetails },
             { label: 'Process again', onSelect: props.onReprocess },
             { label: 'Remove', danger: true, onSelect: props.onRemove },
