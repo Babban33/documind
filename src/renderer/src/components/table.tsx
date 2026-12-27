@@ -22,9 +22,9 @@ export function Table<Row>({ caption, columns, rows, rowKey }: TableProps<Row>) 
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="border-b border-border text-text-muted">
-            {columns.map(({ header, align }) => (
+            {columns.map(({ header, align }, index) => (
               <th
-                key={header}
+                key={index}
                 scope="col"
                 className={classNames('px-3 py-2 font-medium', align === 'right' && 'text-right')}
               >
@@ -36,9 +36,9 @@ export function Table<Row>({ caption, columns, rows, rowKey }: TableProps<Row>) 
         <tbody>
           {rows.map((row) => (
             <tr key={rowKey(row)} className="border-b border-border last:border-0">
-              {columns.map(({ header, cell, align }) => (
+              {columns.map(({ cell, align }, index) => (
                 <td
-                  key={header}
+                  key={index}
                   className={classNames('px-3 py-2', align === 'right' && 'text-right')}
                 >
                   {cell(row)}
