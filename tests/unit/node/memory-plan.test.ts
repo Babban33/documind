@@ -5,7 +5,7 @@ import {
   type ModelLimits,
   planModel,
   type PlanRequest,
-} from '../../../src/core/models/memory-plan';
+} from '../../../src/core/ai/memory-plan';
 
 const gb = 1024 ** 3;
 type Hardware = PlanRequest['hardware'];

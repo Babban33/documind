@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os';
 import { expect, test, vi } from 'vitest';
-import { HardwareDetector } from '../../../src/core/models/hardware';
+import { HardwareDetector } from '../../../src/core/ai/hardware';
 
 const detector = (detectGpu: () => Promise<never> | Promise<null>) => {
   const onGpuFailed = vi.fn();

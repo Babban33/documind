@@ -1,7 +1,6 @@
 import type { Llama } from 'node-llama-cpp';
+import type { Device } from '../node-shared/inference';
 import type { Gpu } from '../shared/domain/hardware';
-
-export type Device = 'cpu' | 'gpu';
 
 const engines = new Map<Device, Promise<Llama>>();
 

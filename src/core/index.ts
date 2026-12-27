@@ -20,8 +20,10 @@ import { Languages } from './library/languages';
 import { Library } from './library/library';
 import { Recognition } from './library/recognition';
 import { DocumentViewer } from './library/viewer';
-import { HardwareDetector } from './models/hardware';
-import { Models } from './models/models';
+import { HardwareDetector } from './ai/hardware';
+import { Models } from './ai/models';
+import { RemoteProvider } from './ai/remote-provider';
+import { AiRuntime } from './ai/runtime';
 import { SettingsStore } from './settings';
 import { Workers } from './workers';
 
@@ -94,13 +96,24 @@ const hardware = new HardwareDetector({
 });
 
 const modelStore = new ContentStore(join(config.dataFolder, 'models'));
-const models = new Models({
+const models: Models = new Models({
   db,
   store: modelStore,
   inspect: async (path) => (await workers.get<AiService>('ai')).call('inspectModel', { path }),
   detectHardware: () => hardware.detect(),
   settings: () => settings.current,
-  unload: () => Promise.resolve(),
+  unload: (model) => ai.release(model),
+});
+
+const ai: AiRuntime = new AiRuntime({
+  provider: new RemoteProvider({
+    get: () => workers.get<AiService>('ai'),
+    stop: () => workers.stop('ai'),
+  }),
+  requireModel: (kind) => models.require(kind),
+  detectHardware: () => hardware.detect(),
+  settings: () => settings.current,
+  onGpuFailed: (error) => log.error('gpu-failed', error),
 });
 
 const notifyInterval = 250;

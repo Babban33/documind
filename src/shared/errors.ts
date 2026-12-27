@@ -78,6 +78,14 @@ const messages = {
     message: 'This model consists of several files.',
     action: 'Choose a model in one file, or join the files with the tools of llama.cpp.',
   },
+  MODEL_FAILED: {
+    message: 'The model could not be loaded or stopped unexpectedly.',
+    action: 'Try again. If it fails again, choose a smaller model or a smaller context size.',
+  },
+  PROMPT_TOO_LONG: {
+    message: 'The question and its passages are longer than the model can consider at once.',
+    action: 'Ask a shorter question, or choose a larger context size in the settings.',
+  },
   MODEL_TOO_LARGE: {
     message: 'This model needs more memory than DocuMind may use on this computer.',
     action: 'Choose a smaller model, or raise the memory limit in the settings.',
