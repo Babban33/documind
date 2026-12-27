@@ -100,7 +100,15 @@ export class Extraction {
         .where(eq(documentVersions.id, version.id))
         .run();
       tx.update(documents)
-        .set({ status: 'extracted', errorCode: null, updatedAt: new Date() })
+        .set({
+          // A document that is only pictures has nothing to show before text recognition.
+          status:
+            result.pagesToRecognise.length > 0 && parts.characterCount === 0
+              ? 'imported'
+              : 'extracted',
+          errorCode: null,
+          updatedAt: new Date(),
+        })
         .where(eq(documents.id, document.id))
         .run();
       onExtracted(document.id, version.id, result);

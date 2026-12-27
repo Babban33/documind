@@ -74,7 +74,7 @@ test('shows the requested place in every format', async ({ app, window, files })
   await window.getByRole('button', { name: 'Add folder' }).click();
   const row = (name: string) => window.getByRole('row').filter({ hasText: name });
   for (const name of ['report.pdf', 'notes.txt', 'letter.docx', 'book.xlsx']) {
-    await expect(row(name)).toContainText('Text read', { timeout: 15_000 });
+    await expect(row(name)).toContainText('Text read');
   }
 
   await test.step('PDF', async () => {

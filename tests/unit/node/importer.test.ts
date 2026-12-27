@@ -113,6 +113,6 @@ test('processing again uses the stored copy', async () => {
   await add(path);
   await rm(path);
   db.delete(jobs).run();
-  importer.reprocess([documents()[0]?.id ?? 0]);
+  await importer.reprocess([documents()[0]?.id ?? 0]);
   expect(db.select().from(jobs).all()).toMatchObject([{ kind: 'extract', status: 'queued' }]);
 });

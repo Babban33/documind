@@ -15,7 +15,9 @@ import { JobQueue } from './jobs/queue';
 import { Extraction } from './library/extraction';
 import { FolderScanner } from './library/folder-scanner';
 import { Importer } from './library/importer';
+import { Languages } from './library/languages';
 import { Library } from './library/library';
+import { Recognition } from './library/recognition';
 import { DocumentViewer } from './library/viewer';
 import { SettingsStore } from './settings';
 import { Workers } from './workers';
@@ -46,7 +48,24 @@ const extraction = new Extraction({
   db,
   store,
   parsers: { get: (name) => workers.get(name), stop: (name) => workers.stop(name) },
-  onExtracted: () => undefined,
+  onExtracted: (documentId, versionId, { pagesToRecognise: pages }) => {
+    if (pages.length === 0) return;
+    const key = `recognise:${versionId}`;
+    queue.add({ kind: 'recognise', key, documentId, payload: { versionId, pages } });
+  },
+});
+
+const languages = new Languages(join(config.dataFolder, 'languages'));
+const recognition = new Recognition({
+  db,
+  store,
+  languages: () => languages.files(settings.current.ocrLanguages),
+  reader: {
+    get: () => workers.get('recogniser'),
+    stop: () => workers.stop('recogniser'),
+  },
+  onRecognised: () => undefined,
+  onPageFailed: (error) => log.error('page-not-recognised', error),
 });
 
 const viewer = new DocumentViewer({
@@ -78,6 +97,7 @@ const queue: JobQueue = new JobQueue({
     scan: scanner.job,
     import: importer.importJob,
     extract: extraction.job,
+    recognise: recognition.job,
     // Shares a lane with `import`, so that it never deletes a file that is being added.
     cleanup: { lane: 'files', run: () => library.removeUnusedContent() },
   },
@@ -108,14 +128,14 @@ const handlers: ServiceHandlers<CoreService> = {
     libraryChanged();
   },
   'activity.get': () => library.activity(),
-  'activity.cancel': () => queue.cancel({ kinds: ['scan', 'import', 'extract'] }),
+  'activity.cancel': () => void queue.cancel({ kinds: ['scan', 'import', 'extract', 'recognise'] }),
   'folders.list': () => library.folders(),
   'folders.scan': async ({ folderId }) => {
     await importer.importPaths([library.sourcePathOf(folderId)]);
   },
   'folders.remove': ({ folderId }) => {
-    queue.cancel({ kinds: ['scan'] });
-    queue.cancel({ documentIds: library.documentIds({ folderId }) });
+    void queue.cancel({ kinds: ['scan'] });
+    void queue.cancel({ documentIds: library.documentIds({ folderId }) });
     library.removeFolder(folderId);
     queue.add({ kind: 'cleanup', key: 'cleanup' });
   },
@@ -123,11 +143,22 @@ const handlers: ServiceHandlers<CoreService> = {
   'documents.ids': ({ filter }) => library.documentIds(filter),
   'documents.get': ({ documentId }) => library.document(documentId),
   'documents.remove': ({ documentIds }) => {
-    queue.cancel({ documentIds });
+    void queue.cancel({ documentIds });
     library.remove(documentIds);
     queue.add({ kind: 'cleanup', key: 'cleanup' });
   },
   'documents.reprocess': ({ documentIds }) => importer.reprocess(documentIds),
+
+  'languages.list': () => languages.list(),
+  'languages.remove': async ({ code }) => {
+    await languages.remove(code);
+    const remaining = settings.current.ocrLanguages.filter((used) => used !== code);
+    settings.update({ ocrLanguages: remaining.length > 0 ? remaining : ['eng'] });
+  },
+  addLanguage: async ({ path }) => {
+    const code = await languages.add(path);
+    settings.update({ ocrLanguages: [...new Set([...settings.current.ocrLanguages, code])] });
+  },
 
   'viewer.open': ({ documentId, versionNumber, target }) =>
     viewer.open(documentId, versionNumber, target),

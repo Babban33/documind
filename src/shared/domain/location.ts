@@ -30,6 +30,9 @@ export const locationSchema = z.discriminatedUnion('kind', [
 export type Box = z.infer<typeof boxSchema>;
 export type SourceLocation = z.infer<typeof locationSchema>;
 
+/** Recognised words below this are often wrong, so the interface marks them. */
+export const lowConfidence = 60;
+
 /** Links a range of characters in the text to a rectangle on the page or image. */
 export interface TextBox extends Box {
   start: number;

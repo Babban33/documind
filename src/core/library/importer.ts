@@ -95,7 +95,9 @@ export class Importer {
   }
 
   /** Processes documents again from the start, using the stored copy when there is one. */
-  reprocess(documentIds: number[]): void {
+  async reprocess(documentIds: number[]): Promise<void> {
+    // Results of the earlier work must not arrive after the new ones.
+    await this.#queue().cancel({ documentIds, kinds: ['extract', 'recognise'] });
     this.#db.transaction((tx) => {
       for (const id of documentIds) {
         const version = this.#latestVersion(id);
@@ -159,7 +161,9 @@ export class Importer {
     signal.throwIfAborted();
     this.#db.delete(importIssues).where(eq(importIssues.sourcePath, sourcePath)).run();
     if (latest?.blobHash === stored.hash) {
-      if (document.status === 'failed' || document.status === 'cancelled') this.reprocess([id]);
+      if (document.status === 'failed' || document.status === 'cancelled') {
+        await this.reprocess([id]);
+      }
       return;
     }
 

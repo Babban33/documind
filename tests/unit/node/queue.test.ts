@@ -105,7 +105,7 @@ test('cancels waiting and running jobs', async () => {
   queue.start();
   queue.add({ kind: 'work', key: 'a' });
   queue.add({ kind: 'work', key: 'b' });
-  queue.cancel();
+  void queue.cancel();
   await settled();
   expect(all().map(({ status }) => status)).toEqual(['cancelled', 'cancelled']);
   expect(started).toEqual(['a']);
