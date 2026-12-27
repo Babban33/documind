@@ -44,7 +44,9 @@ export class FolderScanner {
   readonly job: JobHandler = { lane: 'scan', run: (job, context) => this.#scan(job, context) };
 
   async #scan(job: Job, { signal }: JobContext): Promise<void> {
-    const { importer, ownFolder } = this.#options;
+    const { importer } = this.#options;
+    // Windows can name the same folder in a short form.
+    const ownFolder = await realpath(this.#options.ownFolder).catch(() => undefined);
     const root = job.payload['path'];
     if (typeof root !== 'string') throw new AppError('INVALID_REQUEST');
 
