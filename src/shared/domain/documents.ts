@@ -10,8 +10,25 @@ export const documentTypes = [
 ] as const;
 export type DocumentType = (typeof documentTypes)[number];
 
+export const typesByExtension: Record<string, DocumentType> = {
+  pdf: 'pdf',
+  docx: 'docx',
+  xlsx: 'xlsx',
+  xls: 'xls',
+  csv: 'csv',
+  txt: 'txt',
+  md: 'markdown',
+  markdown: 'markdown',
+  png: 'image',
+  jpg: 'image',
+  jpeg: 'image',
+  webp: 'image',
+};
+export const supportedExtensions = Object.keys(typesByExtension);
+
 /** Processing stages in order, followed by the states that end processing early. */
 export const documentStatuses = [
+  'selected',
   'imported',
   'extracted',
   'chunked',

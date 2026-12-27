@@ -3,7 +3,21 @@ import { contract, isMethod, type Method, type Result } from '@shared/ipc/contra
 
 export type Handle = (method: Method, input: unknown) => unknown;
 
-/** Validates a request from the interface, runs it and converts failures to plain data. */
+/** Runs an action and converts failures to plain data. */
+export async function answer(
+  action: () => unknown,
+  reportFailure: (error: unknown) => void,
+): Promise<Result<unknown>> {
+  try {
+    return { ok: true, value: await action() };
+  } catch (error) {
+    if (error instanceof AppError) return { ok: false, error: describeError(error.code) };
+    reportFailure(error);
+    return { ok: false, error: describeError('INTERNAL') };
+  }
+}
+
+/** Validates a request from the interface and runs it. */
 export async function dispatch(
   handle: Handle,
   method: unknown,
@@ -15,11 +29,8 @@ export async function dispatch(
   const parsed = contract[method].input.safeParse(input);
   if (!parsed.success) return { ok: false, error: describeError('INVALID_REQUEST') };
 
-  try {
-    return { ok: true, value: await handle(method, parsed.data) };
-  } catch (error) {
-    if (error instanceof AppError) return { ok: false, error: describeError(error.code) };
-    reportFailure(method, error);
-    return { ok: false, error: describeError('INTERNAL') };
-  }
+  return answer(
+    () => handle(method, parsed.data),
+    (error) => reportFailure(method, error),
+  );
 }

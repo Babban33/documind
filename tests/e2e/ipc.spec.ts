@@ -9,7 +9,11 @@ test('answers a valid request', async ({ window }) => {
 });
 
 test('exposes only the documented API', async ({ window }) => {
-  expect(await window.evaluate('Object.keys(documind).sort()')).toEqual(['onEvent', 'request']);
+  expect(await window.evaluate('Object.keys(documind).sort()')).toEqual([
+    'importDropped',
+    'onEvent',
+    'request',
+  ]);
 });
 
 test('rejects requests that are not valid', async ({ window }) => {

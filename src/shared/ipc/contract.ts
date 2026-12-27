@@ -1,11 +1,18 @@
 import { z } from 'zod';
+import {
+  type Activity,
+  documentFilterSchema,
+  type DocumentPage,
+  type ImportIssue,
+  type ImportResult,
+} from '../domain/library';
 import { type Settings, settingsSchema } from '../domain/settings';
 import type { ErrorDetails } from '../errors';
 
 interface MethodDefinition<Input extends z.ZodTypeAny, Output> {
   input: Input;
   /** Exists only for type inference. */
-  output?: Output;
+  output?: () => Output;
 }
 
 const method =
@@ -13,6 +20,8 @@ const method =
   <Input extends z.ZodTypeAny>(input: Input): MethodDefinition<Input, Output> => ({ input });
 
 const nothing = z.object({}).strict();
+const id = z.number().int().positive();
+const documentIds = z.object({ documentIds: z.array(id).min(1) }).strict();
 
 /** Every request that the interface can make. The main process rejects anything else. */
 export const contract = {
@@ -23,17 +32,40 @@ export const contract = {
   ),
   'settings.get': method<Settings>()(nothing),
   'settings.update': method<Settings>()(settingsSchema.partial()),
+
+  /** Lets the user choose files. Returns null if they cancel. The interface never sees paths. */
+  'import.chooseFiles': method<ImportResult | null>()(nothing),
+  'import.issues': method<ImportIssue[]>()(nothing),
+  'import.clearIssues': method<void>()(nothing),
+
+  'activity.get': method<Activity>()(nothing),
+  /** Stops all work that is waiting or running. */
+  'activity.cancel': method<void>()(nothing),
+
+  'documents.list': method<DocumentPage>()(
+    z
+      .object({
+        filter: documentFilterSchema,
+        offset: z.number().int().min(0),
+        limit: z.number().int().min(1).max(500),
+      })
+      .strict(),
+  ),
+  'documents.remove': method<void>()(documentIds),
+  /** Reads the documents again from the stored copy. */
+  'documents.reprocess': method<void>()(documentIds),
 };
 
 /** Messages that the application sends to the interface without a request. */
 export interface AppEvents {
-  'app.ready': Record<string, never>;
+  /** Documents, folders or background work changed. Sent at most a few times each second. */
+  'library.changed': Record<string, never>;
 }
 
 export type Method = keyof typeof contract;
 export type Input<M extends Method> = z.input<(typeof contract)[M]['input']>;
 export type ParsedInput<M extends Method> = z.output<(typeof contract)[M]['input']>;
-export type Output<M extends Method> = NonNullable<(typeof contract)[M]['output']>;
+export type Output<M extends Method> = ReturnType<NonNullable<(typeof contract)[M]['output']>>;
 export type EventName = keyof AppEvents;
 
 export type Result<Value> = { ok: true; value: Value } | { ok: false; error: ErrorDetails };

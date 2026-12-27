@@ -1,0 +1,208 @@
+import { and, count, desc, eq, inArray, isNull, notInArray, or, type SQL, sql } from 'drizzle-orm';
+import { basename, dirname } from 'node:path';
+import type { DocumentStatus } from '../../shared/domain/documents';
+import type {
+  Activity,
+  DocumentFilter,
+  DocumentPage,
+  FolderItem,
+  ImportIssue,
+} from '../../shared/domain/library';
+import { describeError, isErrorCode } from '../../shared/errors';
+import type { Database } from '../db/database';
+import type { ContentStore } from '../db/content-store';
+import { blobs, documents, documentVersions, folders, importIssues, jobs } from '../db/schema';
+
+const endedEarly: DocumentStatus[] = ['failed', 'cancelled'];
+const issuesToShow = 500;
+
+/** A folder and everything inside it. */
+export const folderWithDescendants = (folderId: number) => sql`(
+  WITH RECURSIVE inside(id) AS (
+    SELECT ${folderId}
+    UNION SELECT folders.id FROM folders JOIN inside ON folders.parent_id = inside.id
+  ) SELECT id FROM inside)`;
+
+/** Reads the library and removes things from it. */
+export class Library {
+  readonly #db: Database;
+  readonly #store: ContentStore;
+
+  constructor(db: Database, store: ContentStore) {
+    this.#db = db;
+    this.#store = store;
+  }
+
+  folders(): FolderItem[] {
+    return this.#db
+      .select({ id: folders.id, parentId: folders.parentId, name: folders.name })
+      .from(folders)
+      .orderBy(sql`${folders.name} COLLATE NOCASE`)
+      .all();
+  }
+
+  /** Maps each folder to its full path. */
+  folderPaths(): Map<number, string> {
+    const items = new Map(this.folders().map((folder) => [folder.id, folder]));
+    const paths = new Map<number, string>();
+    const pathOf = ({ id, parentId, name }: FolderItem): string => {
+      const known = paths.get(id);
+      if (known !== undefined) return known;
+      const parent = parentId === null ? undefined : items.get(parentId);
+      const path = parent ? `${pathOf(parent)}/${name}` : name;
+      paths.set(id, path);
+      return path;
+    };
+    for (const folder of items.values()) pathOf(folder);
+    return paths;
+  }
+
+  documents(filter: DocumentFilter, offset: number, limit: number): DocumentPage {
+    const conditions: (SQL | undefined)[] = [
+      filter.folderId === undefined
+        ? undefined
+        : sql`${documents.folderId} IN ${folderWithDescendants(filter.folderId)}`,
+      filter.name ? sql`instr(lower(${documents.name}), lower(${filter.name})) > 0` : undefined,
+      filter.types?.length ? inArray(documents.type, filter.types) : undefined,
+      filter.status === 'ready' ? eq(documents.status, 'ready') : undefined,
+      filter.status === 'failed' ? inArray(documents.status, endedEarly) : undefined,
+      filter.status === 'processing'
+        ? notInArray(documents.status, ['ready', ...endedEarly])
+        : undefined,
+    ];
+    const where = and(...conditions);
+    const total = this.#db.select({ total: count() }).from(documents).where(where).get()?.total;
+    const rows = this.#db
+      .select({
+        document: documents,
+        versionNumber: sql<number>`coalesce((
+          SELECT max(number) FROM document_versions
+          WHERE document_versions.document_id = documents.id), 0)`,
+      })
+      .from(documents)
+      .where(where)
+      .orderBy(sql`${documents.name} COLLATE NOCASE`, documents.id)
+      .limit(limit)
+      .offset(offset)
+      .all();
+
+    const paths = this.folderPaths();
+    return {
+      total: total ?? 0,
+      items: rows.map(({ document, versionNumber }) => ({
+        id: document.id,
+        name: document.name,
+        type: document.type,
+        folderId: document.folderId,
+        folderPath: document.folderId === null ? '' : (paths.get(document.folderId) ?? ''),
+        status: document.status,
+        error: isErrorCode(document.errorCode) ? describeError(document.errorCode) : null,
+        size: document.sourceSize,
+        modifiedAt: document.sourceModifiedAt,
+        addedAt: document.createdAt.getTime(),
+        versionNumber,
+        sourceMissing: document.sourceMissing,
+      })),
+    };
+  }
+
+  /** Deletes documents with their text, search data and versions. */
+  remove(documentIds: number[]): void {
+    this.#db.delete(documents).where(inArray(documents.id, documentIds)).run();
+  }
+
+  documentsInFolder(folderId: number): number[] {
+    return this.#db
+      .select({ id: documents.id })
+      .from(documents)
+      .where(sql`${documents.folderId} IN ${folderWithDescendants(folderId)}`)
+      .all()
+      .map(({ id }) => id);
+  }
+
+  removeFolder(folderId: number): void {
+    this.#db.delete(folders).where(eq(folders.id, folderId)).run();
+  }
+
+  /** Deletes stored originals that no version uses. Must not run while a file is being added. */
+  async removeUnusedContent(): Promise<void> {
+    const unused = this.#db
+      .select({ hash: blobs.hash })
+      .from(blobs)
+      .leftJoin(documentVersions, eq(documentVersions.blobHash, blobs.hash))
+      .where(isNull(documentVersions.id))
+      .all();
+    for (const { hash } of unused) {
+      await this.#store.remove(hash);
+      this.#db.delete(blobs).where(eq(blobs.hash, hash)).run();
+    }
+  }
+
+  issues(): ImportIssue[] {
+    return this.#db
+      .select()
+      .from(importIssues)
+      .orderBy(desc(importIssues.id))
+      .limit(issuesToShow)
+      .all()
+      .map(({ id, sourcePath, code, relatedName }) => ({
+        id,
+        name: basename(sourcePath),
+        location: dirname(sourcePath),
+        error: describeError(isErrorCode(code) ? code : 'INTERNAL'),
+        relatedName,
+      }));
+  }
+
+  clearIssues(): void {
+    this.#db.delete(importIssues).run();
+  }
+
+  activity(): Activity {
+    const running = this.#db
+      .select({
+        id: jobs.id,
+        kind: jobs.kind,
+        progress: jobs.progress,
+        name: documents.name,
+        payload: jobs.payload,
+      })
+      .from(jobs)
+      .leftJoin(documents, eq(documents.id, jobs.documentId))
+      .where(eq(jobs.status, 'running'))
+      .orderBy(jobs.id)
+      .all()
+      .map(({ id, kind, progress, name, payload }) => {
+        const path = payload['path'];
+        return {
+          id,
+          kind,
+          progress,
+          name: name ?? (typeof path === 'string' ? basename(path) : ''),
+        };
+      });
+    const [waiting] = this.#db
+      .select({ total: count() })
+      .from(jobs)
+      .where(eq(jobs.status, 'queued'))
+      .all();
+    const [issues] = this.#db.select({ total: count() }).from(importIssues).all();
+    return { running, waiting: waiting?.total ?? 0, issues: issues?.total ?? 0 };
+  }
+}
+
+/** Documents that hold this content now, other than the given one. */
+export function findSameContent(db: Database, hash: string, exceptId: number): string | undefined {
+  return db
+    .select({ name: documents.name })
+    .from(documentVersions)
+    .innerJoin(documents, eq(documents.id, documentVersions.documentId))
+    .where(
+      and(
+        eq(documentVersions.blobHash, hash),
+        sql`${documents.id} <> ${exceptId}`,
+        or(eq(documents.currentVersionId, documentVersions.id), isNull(documents.currentVersionId)),
+      ),
+    )
+    .get()?.name;
+}

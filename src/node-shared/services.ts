@@ -1,3 +1,4 @@
+import type { ImportResult } from '../shared/domain/library';
 import type { Settings } from '../shared/domain/settings';
 import type { AppEvents, EventName, Method, Output, ParsedInput } from '../shared/ipc/contract';
 
@@ -6,13 +7,16 @@ export type ParserName = (typeof parserNames)[number];
 export type WorkerName = ParserName | 'ai';
 
 /** Requests from the interface that the main process answers itself. */
-export type HostMethod = 'app.info';
+export type HostMethod = 'app.info' | 'import.chooseFiles';
 /** Requests from the interface that the main process passes to the core process. */
 export type CoreMethod = Exclude<Method, HostMethod>;
 
 /** What the core process answers. */
 export type CoreService = {
   [M in CoreMethod]: { input: ParsedInput<M>; output: Output<M> };
+} & {
+  /** Adds files and folders. The paths come from the user's own choice in the main process. */
+  importPaths: { input: { paths: string[] }; output: ImportResult };
 };
 
 /** What the main process answers for the core process. */

@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { Component, type ReactNode, useState } from 'react';
+import { Component, type ReactNode, useEffect, useState } from 'react';
 import { ErrorState } from '../components/states';
+import { onEvent } from '../lib/api';
 import { createQueryClient } from '../lib/query-client';
 import { Layout } from './layout';
 import { NavigationProvider } from './navigation';
@@ -25,6 +26,13 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 
 export function App() {
   const [queryClient] = useState(createQueryClient);
+  useEffect(
+    () =>
+      onEvent('library.changed', () => {
+        void queryClient.invalidateQueries({ queryKey: ['library'] });
+      }),
+    [queryClient],
+  );
   return (
     <QueryClientProvider client={queryClient}>
       <NavigationProvider>
