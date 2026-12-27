@@ -21,7 +21,11 @@ export const test = base.extend<Fixtures>({
   // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured argument
   app: async ({}, use) => {
     const userData = await mkdtemp(join(tmpdir(), 'documind-e2e-'));
-    const app = await electron.launch({ args: ['.', `--user-data-dir=${userData}`] });
+    const app = await electron.launch({
+      args: ['.', `--user-data-dir=${userData}`],
+      // Playwright otherwise replaces the theme that the application sets.
+      colorScheme: null,
+    });
     await use(app);
     await app.close();
     await rm(userData, { recursive: true, force: true, maxRetries: 5 });
