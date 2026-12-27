@@ -26,7 +26,7 @@ test('browses, filters, reprocesses and removes documents', async ({ app, window
   await choose(app, [files]);
   await window.getByRole('button', { name: 'Add folder' }).click();
   const row = (name: string) => window.getByRole('row').filter({ hasText: name });
-  await expect(row('sales.csv')).toContainText('Text read');
+  await expect(row('sales.csv')).toContainText('Ready');
   await expect(row('broken.pdf')).toContainText('The file is damaged');
 
   // Browse to a nested folder.
@@ -61,7 +61,7 @@ test('browses, filters, reprocesses and removes documents', async ({ app, window
   await window.getByRole('checkbox', { name: 'Select all documents in the list' }).click();
   await expect(window.getByText('4 selected')).toBeVisible();
   await window.getByRole('button', { name: 'Process again' }).first().click();
-  await expect(row('budget.txt')).toContainText('Text read');
+  await expect(row('budget.txt')).toContainText('Ready');
   await expect(row('broken.pdf')).toContainText('The file is damaged');
 
   await details.getByRole('button', { name: 'Remove' }).click();

@@ -24,6 +24,7 @@ import { HardwareDetector } from './models/hardware';
 import { Models } from './models/models';
 import { RemoteProvider } from './models/remote-provider';
 import { AiRuntime } from './models/runtime';
+import { Chunking } from './search/chunking';
 import { SettingsStore } from './settings';
 import { Workers } from './workers';
 
@@ -54,10 +55,18 @@ const extraction = new Extraction({
   store,
   parsers: { get: (name) => workers.get(name), stop: (name) => workers.stop(name) },
   onExtracted: (documentId, versionId, { pagesToRecognise: pages }) => {
+    // The digital text can be searched while its scanned pages are still being read.
+    chunking.add(documentId, versionId, 'extracted');
     if (pages.length === 0) return;
     const key = `recognise:${versionId}`;
     queue.add({ kind: 'recognise', key, documentId, payload: { versionId, pages } });
   },
+});
+
+const chunking = new Chunking({
+  db,
+  queue: () => queue,
+  onChunked: (documentId) => library.setReady(documentId),
 });
 
 const languages = new Languages(join(config.dataFolder, 'languages'));
@@ -69,7 +78,7 @@ const recognition = new Recognition({
     get: () => workers.get('recogniser'),
     stop: () => workers.stop('recogniser'),
   },
-  onRecognised: () => undefined,
+  onRecognised: (documentId, versionId) => chunking.add(documentId, versionId, 'recognised'),
   onPageFailed: (error) => log.error('page-not-recognised', error),
 });
 
@@ -135,6 +144,7 @@ const queue: JobQueue = new JobQueue({
     import: importer.importJob,
     extract: extraction.job,
     recognise: recognition.job,
+    chunk: chunking.job,
     // Shares a lane with `import`, so that it never deletes a file that is being added.
     cleanup: { lane: 'files', run: () => library.removeUnusedContent() },
   },
@@ -166,7 +176,8 @@ const handlers: ServiceHandlers<CoreService> = {
     libraryChanged();
   },
   'activity.get': () => library.activity(),
-  'activity.cancel': () => void queue.cancel({ kinds: ['scan', 'import', 'extract', 'recognise'] }),
+  'activity.cancel': () =>
+    void queue.cancel({ kinds: ['scan', 'import', 'extract', 'recognise', 'chunk'] }),
   'folders.list': () => library.folders(),
   'folders.scan': async ({ folderId }) => {
     await importer.importPaths([library.sourcePathOf(folderId)]);
