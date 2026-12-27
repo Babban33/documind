@@ -11,24 +11,22 @@ const shipped = new Set([
   'ISC',
   'MIT',
   'OFL-1.1',
+  'PSF-2.0',
   'Python-2.0',
+  'Zlib',
 ]);
 // Build and test tools are not distributed, so these are also acceptable for them.
-const developmentOnly = new Set([
-  ...shipped,
-  'CC-BY-4.0',
-  'MPL-2.0',
-  'Public Domain',
-  'Python-2.0',
-  'WTFPL',
-]);
+const developmentOnly = new Set([...shipped, 'CC-BY-4.0', 'MPL-2.0', 'Public Domain', 'WTFPL']);
 
-/** Accepts a single licence, or a choice such as `(MIT OR CC0-1.0)` with an allowed option. */
+// These packages declare an unclear name. Their licence texts were read.
+const reviewed = new Map([['node_modules/duck', 'BSD-2-Clause']]);
+
+/** Accepts a single licence, a choice with an allowed option, or a set that is fully allowed. */
 function isAllowed(license, allowed) {
   return (license ?? '')
     .replace(/^\(|\)$/g, '')
     .split(' OR ')
-    .some((option) => allowed.has(option));
+    .some((option) => option.split(' AND ').every((name) => allowed.has(name)));
 }
 
 const lockfile = resolve(import.meta.dirname, '..', 'package-lock.json');
@@ -36,7 +34,8 @@ const { packages } = JSON.parse(readFileSync(lockfile, 'utf8'));
 const dependencies = Object.entries(packages).filter(([path]) => path !== '');
 
 const rejected = dependencies.filter(
-  ([, { dev, license }]) => !isAllowed(license, dev ? developmentOnly : shipped),
+  ([path, { dev, license }]) =>
+    !isAllowed(reviewed.get(path) ?? license, dev ? developmentOnly : shipped),
 );
 
 for (const [path, { version, license }] of rejected) {
