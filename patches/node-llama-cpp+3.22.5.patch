@@ -1,0 +1,16 @@
+diff --git a/node_modules/node-llama-cpp/dist/bindings/utils/testBindingBinary.js b/node_modules/node-llama-cpp/dist/bindings/utils/testBindingBinary.js
+index fc2ed37..a6b82e0 100644
+--- a/node_modules/node-llama-cpp/dist/bindings/utils/testBindingBinary.js
++++ b/node_modules/node-llama-cpp/dist/bindings/utils/testBindingBinary.js
+@@ -12,6 +12,11 @@ const __filename = fileURLToPath(import.meta.url);
+ const detectedFileName = path.basename(__filename);
+ const expectedFileName = "testBindingBinary";
+ export async function testBindingBinary(bindingBinaryPath, extBackendsPath, gpu, testTimeout = 1000 * 60 * 5, pipeOutputOnNode = false) {
++    // The test forks a Node process, which Electron refuses when the RunAsNode fuse is off. A utility
++    // process is already isolated: an incompatible binary ends that process, not the application.
++    // See https://github.com/withcatai/node-llama-cpp/issues/698
++    if (process.type === "utility")
++        return true;
+     if (!detectedFileName.startsWith(expectedFileName)) {
+         console.warn(getConsoleLogPrefix() +
+             `"${expectedFileName}.js" file is not independent, so testing a binding binary with the current system ` +

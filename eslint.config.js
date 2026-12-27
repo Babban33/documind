@@ -50,7 +50,9 @@ export default defineConfig(
   {
     languageOptions: {
       parserOptions: {
-        projectService: { allowDefaultProject: ['eslint.config.js', 'scripts/*.js'] },
+        projectService: {
+          allowDefaultProject: ['eslint.config.js', 'scripts/*.js', 'tests/engine/app/*.js'],
+        },
         tsconfigRootDir: import.meta.dirname,
       },
     },

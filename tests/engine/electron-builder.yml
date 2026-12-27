@@ -1,0 +1,29 @@
+# Packages the engine test app with the same native module and fuse settings as the application.
+appId: io.github.babban33.documind.engine-test
+productName: engine-test
+electronDist: node_modules/electron/dist
+directories:
+  output: release/engine-test
+extraMetadata:
+  main: tests/engine/app/main.js
+files:
+  - package.json
+  - tests/engine/app/**
+  - '!node_modules/@node-llama-cpp/*-cuda*/**'
+  - '!node_modules/@node-llama-cpp/*-arm*/**'
+asar: true
+asarUnpack:
+  - node_modules/node-llama-cpp/**
+  - node_modules/@node-llama-cpp/**
+npmRebuild: false
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+win:
+  target: dir
+  signAndEditExecutable: false
+linux:
+  target: dir
+  executableName: engine-test

@@ -19,6 +19,16 @@ export default defineConfig({
         plugins: [react()],
         test: { name: 'web', environment: 'jsdom', include: ['src/renderer/**/*.test.tsx'] },
       },
+      {
+        // Each test starts a desktop application and may load a model, so run one at a time.
+        test: {
+          name: 'engine',
+          environment: 'node',
+          include: ['tests/engine/**/*.test.ts'],
+          fileParallelism: false,
+          testTimeout: 120_000,
+        },
+      },
     ],
   },
 });

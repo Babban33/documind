@@ -15,6 +15,7 @@
     "src/ai/**/*.ts",
     "src/shared/**/*.ts",
     "tests/unit/node/**/*.ts",
-    "tests/e2e/**/*.ts"
+    "tests/e2e/**/*.ts",
+    "tests/engine/**/*.ts"
   ]
 }
