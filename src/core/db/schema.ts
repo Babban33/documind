@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { desc, sql } from 'drizzle-orm';
 import {
   type AnySQLiteColumn,
   blob,
@@ -274,7 +274,8 @@ export const jobs = sqliteTable(
     finishedAt: timestamp('finished_at'),
   },
   (table) => [
-    index('jobs_queue').on(table.status, table.priority, table.id),
+    // The order in which the queue takes its next job.
+    index('jobs_queue').on(table.status, desc(table.priority), table.id),
     index('jobs_document').on(table.documentId),
     uniqueIndex('jobs_active_key')
       .on(table.key)

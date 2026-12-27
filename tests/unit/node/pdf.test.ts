@@ -1,22 +1,11 @@
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { extractPdf, isUsable } from '../../../src/parser/pdf';
-import type { ExtractedSegment, ExtractionPart } from '../../../src/shared/domain/extraction';
+import type { ExtractedSegment } from '../../../src/shared/domain/extraction';
+import { extractWith } from './extract';
 import { buildPdf } from './pdf-builder';
-import { temporaryFolder } from './temporary-folder';
 
-async function extract(content: Buffer, signal = new AbortController().signal) {
-  const path = join(temporaryFolder(), 'file.pdf');
-  await writeFile(path, content);
-  const parts: ExtractionPart[] = [];
-  const result = await extractPdf(path, {
-    signal,
-    emit: (part) => parts.push(part),
-    resourcesFolder: '',
-  });
-  return { result, parts, segments: parts.flatMap(({ segments = [] }) => segments) };
-}
+const extract = (content: Buffer, options?: { signal: AbortSignal }) =>
+  extractWith(extractPdf, content, options);
 
 const lines = (x: number, top: number, texts: string[]) =>
   texts.map((text, index) => ({ x, y: top - index * 14, text }));
@@ -112,7 +101,7 @@ test('reads what is left of a cut file', async () => {
 });
 
 test('stops when it is cancelled', async () => {
-  await expect(extract(buildPdf([{}]), AbortSignal.abort())).rejects.toMatchObject({
+  await expect(extract(buildPdf([{}]), { signal: AbortSignal.abort() })).rejects.toMatchObject({
     name: 'AbortError',
   });
 });

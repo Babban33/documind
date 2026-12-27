@@ -16,6 +16,9 @@ const extractors: Partial<Record<DocumentType, () => Promise<Extractor>>> = {
     Object.defineProperty(process, 'type', { value: undefined });
     return (await import('./pdf')).extractPdf;
   },
+  docx: async () => (await import('./docx')).extractDocx,
+  txt: async () => (await import('./text')).extractText,
+  markdown: async () => (await import('./text')).extractMarkdown,
 };
 
 const handlers: ServiceHandlers<ParserService> = {
