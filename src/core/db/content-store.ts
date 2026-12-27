@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
-import { chmod, mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
+import { chmod, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { moveFile } from '../move-file';
 
 export interface StoredContent {
   hash: string;
@@ -61,11 +62,11 @@ export class ContentStore {
       if (!existsSync(target)) {
         await mkdir(join(this.folder, digest.slice(0, 2)), { recursive: true });
         await chmod(temporary, 0o444);
-        await rename(temporary, target);
+        await moveFile(temporary, target);
       }
       return { hash: digest, size };
     } finally {
-      await rm(temporary, { force: true });
+      await rm(temporary, { force: true, maxRetries: 5 });
     }
   }
 
@@ -73,7 +74,7 @@ export class ContentStore {
     const path = this.pathOf(hash);
     // Windows refuses to delete read-only files.
     await chmod(path, 0o666).catch(() => undefined);
-    await rm(path, { force: true });
+    await rm(path, { force: true, maxRetries: 5 });
   }
 
   async list(): Promise<string[]> {
