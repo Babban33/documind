@@ -22,7 +22,7 @@ export function DocumentDetails({ documentId, actions, onClose }: DocumentDetail
   return (
     <aside
       aria-label="Document details"
-      className="flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-l border-border bg-surface px-4 py-4"
+      className="flex w-72 shrink-0 flex-col gap-4 overflow-y-auto rounded-tl-lg border-t border-l border-border bg-surface px-4 py-4"
     >
       <div className="flex items-start justify-between gap-2">
         <h2 className="min-w-0 pt-1 font-semibold break-words">{document?.name}</h2>

@@ -104,27 +104,35 @@ function Browser({ folders }: { folders: FolderItem[] }) {
           <FolderTree folders={folders} folderId={folder?.id} onSelect={openFolder} />
         </div>
       )}
-      <div className="flex min-w-0 grow flex-col gap-3 px-6 py-4">
-        {folder && <FolderHeading folder={folder} onRemoved={() => openFolder(undefined)} />}
-        <Filters filter={filter} onChange={setFilter} />
-        {actions.error && <ErrorState error={actions.error} />}
-        <DocumentList
-          filter={listFilter}
-          selected={selection.ids}
-          onSelect={select}
-          activeId={detailsId}
-          onOpenDetails={setDetailsId}
-          actions={actions}
-        />
+      <div className="flex min-w-0 grow flex-col">
+        <div className="flex flex-col gap-3 px-6 py-4">
+          {folder && <FolderHeading folder={folder} onRemoved={() => openFolder(undefined)} />}
+          <Filters filter={filter} onChange={setFilter} />
+          {actions.error && <ErrorState error={actions.error} />}
+        </div>
+        {/* The details must not change the space above the list. Otherwise the first click of a
+            double click would move the row away. */}
+        <div className="flex min-h-0 grow">
+          <div className="flex min-w-0 grow flex-col gap-3 px-6 pb-4">
+            <DocumentList
+              filter={listFilter}
+              selected={selection.ids}
+              onSelect={select}
+              activeId={detailsId}
+              onOpenDetails={setDetailsId}
+              actions={actions}
+            />
+          </div>
+          {detailsId !== undefined && (
+            <DocumentDetails
+              key={detailsId}
+              documentId={detailsId}
+              actions={actions}
+              onClose={() => setDetailsId(undefined)}
+            />
+          )}
+        </div>
       </div>
-      {detailsId !== undefined && (
-        <DocumentDetails
-          key={detailsId}
-          documentId={detailsId}
-          actions={actions}
-          onClose={() => setDetailsId(undefined)}
-        />
-      )}
       {actions.dialog}
     </div>
   );

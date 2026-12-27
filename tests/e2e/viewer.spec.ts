@@ -118,6 +118,10 @@ test('opens a copy in another application', async ({ app, window, files }) => {
       return Promise.resolve('');
     };
   });
+  // In a small window, the details that the first click opens leave less space for the list.
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]?.setContentSize(900, 650),
+  );
   await window.getByRole('button', { name: 'Library' }).click();
   await choose(app, [join(files, 'notes.txt')]);
   await window.getByRole('button', { name: 'Add files' }).click();
