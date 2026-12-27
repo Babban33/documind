@@ -4,6 +4,7 @@ import type { Settings } from '../../shared/domain/settings';
 import { estimateTokens } from '../search/chunker';
 import type { Search } from '../search/search';
 import type { AiRuntime } from '../models/runtime';
+import { type CheckedAnswer, checkAnswer } from './citations';
 import { chooseEvidence, type Evidence, tagEvidence } from './evidence';
 import {
   answerMessages,
@@ -29,17 +30,16 @@ export interface Question {
 export interface AskOptions {
   signal?: AbortSignal | undefined;
   onStep?: ((step: AnswerStep) => void) | undefined;
-  /** Receives the passages before the text that refers to them. */
-  onEvidence?: ((evidence: Evidence[]) => void) | undefined;
-  onText?: ((text: string) => void) | undefined;
+  /** Receives everything that was written so far. */
+  onText?: ((answer: CheckedAnswer) => void) | undefined;
 }
 
-export interface Answer {
-  /** `insufficient`: the documents do not contain an answer, and the text is empty. */
+export interface Answer extends CheckedAnswer {
+  /** `insufficient`: the documents do not contain an answer, and the text is empty */
   status: 'answered' | 'insufficient';
-  text: string;
   /** Whether the text is incomplete, because it reached the longest permitted answer. */
   isCut: boolean;
+  /** Every passage that the model could use. */
   evidence: Evidence[];
   kind: QuestionKind;
   meaning: MeaningSearch;
@@ -81,7 +81,7 @@ export class Answering {
 
   async ask({ text, history, documentIds }: Question, options: AskOptions = {}): Promise<Answer> {
     const { runtime, settings } = this.#options;
-    const { signal, onStep, onEvidence, onText } = options;
+    const { signal, onStep, onText } = options;
     const use = {
       priority: 'interactive',
       signal,
@@ -100,17 +100,20 @@ export class Answering {
       total: this.#options.documentIds(filter).length,
     };
     const facts = { evidence, kind, meaning, coverage };
-    const insufficient = { status: 'insufficient', text: '', isCut: false, ...facts } as const;
+    const insufficient: Answer = {
+      status: 'insufficient',
+      text: '',
+      cited: [],
+      isCut: false,
+      ...facts,
+    };
     if (evidence.length === 0) return insufficient;
-    onEvidence?.(evidence);
 
     onStep?.('reading');
     const messages = answerMessages(question, kind, evidence);
     const start = performance.now();
     let firstText: number | undefined;
-    const output = new AnswerStream((piece) => {
-      onText?.(piece);
-    });
+    let written = '';
     const { temperature } = settings();
     const result = await runtime.generate(
       { messages, maxTokens: longestAnswer, temperature },
@@ -121,17 +124,18 @@ export class Answering {
             firstText = performance.now();
             onStep?.('writing');
           }
-          output.add(piece);
+          written += piece;
+          if (!couldBeRefusal(written)) {
+            onText?.(checkAnswer(written, evidence, { isComplete: false }));
+          }
         },
       },
     );
     if (firstText !== undefined) this.#measure(messages, firstText - start);
 
-    const answer = result.text.trim();
-    if (answer === '' || isRefusal(answer)) return insufficient;
-    output.end();
+    if (couldBeRefusal(result.text)) return insufficient;
     const isCut = result.stopReason === 'length';
-    return { status: 'answered', text: answer, isCut, ...facts };
+    return { status: 'answered', ...checkAnswer(result.text, evidence), isCut, ...facts };
   }
 
   async #understand(text: string, history: Exchange[], use: Use) {
@@ -218,33 +222,6 @@ interface Use {
   onLoading: () => void;
 }
 
-/** Holds back the start of an answer until it is certain that it is one. */
-class AnswerStream {
-  readonly #write: (text: string) => void;
-  #held = '';
-  #isOpen = false;
-
-  constructor(write: (text: string) => void) {
-    this.#write = write;
-  }
-
-  add(piece: string): void {
-    if (this.#isOpen) {
-      this.#write(piece);
-      return;
-    }
-    this.#held += piece;
-    const start = this.#held.trimStart();
-    if (start !== '' && !noAnswerMark.startsWith(start) && !isRefusal(start)) this.end();
-  }
-
-  end(): void {
-    if (this.#isOpen) return;
-    this.#isOpen = true;
-    this.#write(this.#held.trimStart());
-  }
-}
-
 /** The start of a passage is enough to tell what it is about, and leaves room for others. */
 function shorten(result: SearchResult): SearchResult {
   if (result.text.length <= overviewLength) return result;
@@ -252,7 +229,11 @@ function shorten(result: SearchResult): SearchResult {
   return { ...result, text: cut, matches: [] };
 }
 
-const isRefusal = (text: string) => text.replace(/^[\s"'*`]+/, '').startsWith(noAnswerMark);
+/** Whether a text is a refusal, or too short to tell. */
+function couldBeRefusal(text: string): boolean {
+  const start = text.replace(/^[\s"'*`]+/, '');
+  return noAnswerMark.startsWith(start) || start.startsWith(noAnswerMark);
+}
 
 function parseObject(text: string): Record<string, unknown> {
   try {

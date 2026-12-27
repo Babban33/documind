@@ -1,0 +1,1 @@
+ALTER TABLE `citations` ADD `confidence` real;

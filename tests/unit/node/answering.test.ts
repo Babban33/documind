@@ -59,27 +59,24 @@ test('answers from the passages that were found, step by step', async () => {
   add({ name: 'budget.pdf', pages: ['Contents', 'The budget is 5 euros.'] });
   await embedAll();
   const steps: string[] = [];
-  const onEvidence = vi.fn();
   let written = '';
   const answer = await ask(
     'What is the budget?',
     {},
     {
       onStep: (step) => steps.push(step),
-      onEvidence,
-      onText: (text) => (written += text),
+      onText: ({ text }) => (written = text),
     },
   );
   expect(answer).toMatchObject({
     status: 'answered',
-    text: 'The budget is 5 euros [S1].',
+    text: 'The budget is 5 euros [[1]].',
+    cited: [{ tag: 1, location: { kind: 'page', page: 2 } }],
     isCut: false,
     coverage: { used: 1, total: 1 },
     meaning: 'used',
   });
-  expect(answer.evidence[0]).toMatchObject({ tag: 1, location: { kind: 'page', page: 2 } });
   expect(written).toBe(answer.text);
-  expect(onEvidence).toHaveBeenCalledWith(answer.evidence);
   expect(steps).toEqual(['understanding', 'searching', 'reading', 'writing']);
   expect(prompt()).toContain(
     '<source tag="S1" from="budget.pdf, Page 2">\nThe budget is 5 euros.\n</source>',
@@ -109,9 +106,9 @@ test('an answer that starts like a refusal is written completely', async () => {
   add({ pages: ['The budget'] });
   model.answer = () => 'NO budget exists [S1].';
   let written = '';
-  const answer = await ask('budget', {}, { onText: (text) => (written += text) });
+  const answer = await ask('budget', {}, { onText: ({ text }) => (written = text) });
   expect(answer.status).toBe('answered');
-  expect(written).toBe('NO budget exists [S1].');
+  expect(written).toBe('NO budget exists [[1]].');
 });
 
 test('completes a question that refers to an earlier one', async () => {

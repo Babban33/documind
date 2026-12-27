@@ -4,7 +4,8 @@ import { locationSchema, type SourceLocation } from './location';
 /** The place in the user's documents that a statement or value comes from. */
 export const sourceSchema = z
   .object({
-    documentId: z.number().int().positive(),
+    /** Null if the document is not in the library any more. */
+    documentId: z.number().int().positive().nullable(),
     documentName: z.string(),
     folderPath: z.string(),
     versionNumber: z.number().int().positive(),
