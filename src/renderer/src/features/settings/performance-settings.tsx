@@ -109,6 +109,20 @@ export function PerformanceSettings({ settings, onChange }: PerformanceSettingsP
           </Select>
         )}
       </Field>
+      <Field
+        label="Read the best results again"
+        hint="Needs a reranking model. It puts the most relevant passages first, but each search takes several seconds longer on most computers."
+      >
+        {(attributes) => (
+          <input
+            {...attributes}
+            type="checkbox"
+            className="mt-1 size-4 accent-primary"
+            checked={settings.rerankResults}
+            onChange={(event) => onChange({ rerankResults: event.target.checked })}
+          />
+        )}
+      </Field>
     </>
   );
 }

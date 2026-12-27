@@ -15,6 +15,8 @@ export interface VectorIndex {
   search(modelHash: string, vector: Buffer, filter: DocumentFilter, limit: number): VectorMatch[];
   /** The model whose vectors search uses now. */
   activeModel(): string | undefined;
+  /** Whether every passage has a vector of this model. */
+  isComplete(modelHash: string): boolean;
   /** Prepares an index for a model. It is used at once if there is no other one. */
   prepare(modelHash: string, dimensions: number): void;
   /** Uses the index of this model from now on, and deletes all others. */
@@ -60,6 +62,14 @@ export class ExactVectorIndex implements VectorIndex {
       .from(embeddingIndexes)
       .where(eq(embeddingIndexes.status, 'active'))
       .get()?.modelHash;
+  }
+
+  isComplete(modelHash: string): boolean {
+    const row = this.#db.get<{ missing: number }>(sql`
+      SELECT EXISTS (SELECT 1 FROM chunks WHERE NOT EXISTS (
+        SELECT 1 FROM embeddings
+        WHERE chunk_hash = chunks.hash AND model_hash = ${modelHash})) AS missing`);
+    return row.missing === 0;
   }
 
   prepare(modelHash: string, dimensions: number): void {

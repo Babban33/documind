@@ -1,11 +1,10 @@
 import { FilePlus, FolderPlus, MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
-import { documentTypes } from '@shared/domain/documents';
-import { type DocumentFilter, type FolderItem, statusFilters } from '@shared/domain/library';
+import type { DocumentFilter, FolderItem } from '@shared/domain/library';
 import { useNavigation } from '../../app/navigation';
 import { Button, IconButton } from '../../components/button';
 import { ConfirmDialog } from '../../components/dialog';
-import { Select, TextInput } from '../../components/field';
+import { TextInput } from '../../components/field';
 import { Menu } from '../../components/menu';
 import { Page } from '../../components/page';
 import { EmptyState, ErrorState, LoadingState } from '../../components/states';
@@ -13,13 +12,11 @@ import { request } from '../../lib/api';
 import { useDocumentActions } from './document-actions';
 import { DocumentDetails } from './document-details';
 import { DocumentList } from './document-list';
-import { typeNames } from './document-names';
+import { StatusFilter, TypeFilter } from './document-filters';
 import { DropArea } from './drop-area';
 import { FolderTree } from './folder-tree';
 import { ImportIssues } from './import-issues';
 import { useDocuments, useFolders, useLibraryAction } from './library-queries';
-
-const statusFilterNames = { ready: 'Ready', processing: 'In progress', failed: 'Failed' };
 
 export default function LibraryPage() {
   const everything = useDocuments({}, 0, 0);
@@ -107,27 +104,35 @@ function Browser({ folders }: { folders: FolderItem[] }) {
           <FolderTree folders={folders} folderId={folder?.id} onSelect={openFolder} />
         </div>
       )}
-      <div className="flex min-w-0 grow flex-col gap-3 px-6 py-4">
-        {folder && <FolderHeading folder={folder} onRemoved={() => openFolder(undefined)} />}
-        <Filters filter={filter} onChange={setFilter} />
-        {actions.error && <ErrorState error={actions.error} />}
-        <DocumentList
-          filter={listFilter}
-          selected={selection.ids}
-          onSelect={select}
-          activeId={detailsId}
-          onOpenDetails={setDetailsId}
-          actions={actions}
-        />
+      <div className="flex min-w-0 grow flex-col">
+        <div className="flex flex-col gap-3 px-6 py-4">
+          {folder && <FolderHeading folder={folder} onRemoved={() => openFolder(undefined)} />}
+          <Filters filter={filter} onChange={setFilter} />
+          {actions.error && <ErrorState error={actions.error} />}
+        </div>
+        {/* The details must not change the space above the list. Otherwise the first click of a
+            double click would move the row away. */}
+        <div className="flex min-h-0 grow">
+          <div className="flex min-w-0 grow flex-col gap-3 px-6 pb-4">
+            <DocumentList
+              filter={listFilter}
+              selected={selection.ids}
+              onSelect={select}
+              activeId={detailsId}
+              onOpenDetails={setDetailsId}
+              actions={actions}
+            />
+          </div>
+          {detailsId !== undefined && (
+            <DocumentDetails
+              key={detailsId}
+              documentId={detailsId}
+              actions={actions}
+              onClose={() => setDetailsId(undefined)}
+            />
+          )}
+        </div>
       </div>
-      {detailsId !== undefined && (
-        <DocumentDetails
-          key={detailsId}
-          documentId={detailsId}
-          actions={actions}
-          onClose={() => setDetailsId(undefined)}
-        />
-      )}
       {actions.dialog}
     </div>
   );
@@ -176,17 +181,6 @@ interface FiltersProps {
 }
 
 function Filters({ filter, onChange }: FiltersProps) {
-  const { name, types, status, ...rest } = filter;
-  const change = (next: Pick<DocumentFilter, 'name' | 'types' | 'status'>) => {
-    // Leave out empty values, so that equal filters share their results.
-    const all = { name, types, status, ...next };
-    onChange({
-      ...rest,
-      ...(all.name ? { name: all.name } : {}),
-      ...(all.types ? { types: all.types } : {}),
-      ...(all.status ? { status: all.status } : {}),
-    });
-  };
   return (
     <div role="search" aria-label="Filter documents" className="flex flex-wrap gap-2">
       <TextInput
@@ -195,38 +189,11 @@ function Filters({ filter, onChange }: FiltersProps) {
         placeholder="Filter by name"
         className="w-48"
         maxLength={200}
-        value={name ?? ''}
-        onChange={(event) => change({ name: event.target.value })}
+        value={filter.name ?? ''}
+        onChange={(event) => onChange({ ...filter, name: event.target.value || undefined })}
       />
-      <Select
-        aria-label="Type"
-        value={types?.[0] ?? ''}
-        onChange={(event) => {
-          const type = documentTypes.find((known) => known === event.target.value);
-          change({ types: type && [type] });
-        }}
-      >
-        <option value="">All types</option>
-        {documentTypes.map((type) => (
-          <option key={type} value={type}>
-            {typeNames[type]}
-          </option>
-        ))}
-      </Select>
-      <Select
-        aria-label="Status"
-        value={status ?? ''}
-        onChange={(event) =>
-          change({ status: statusFilters.find((known) => known === event.target.value) })
-        }
-      >
-        <option value="">All statuses</option>
-        {statusFilters.map((known) => (
-          <option key={known} value={known}>
-            {statusFilterNames[known]}
-          </option>
-        ))}
-      </Select>
+      <TypeFilter filter={filter} onChange={onChange} />
+      <StatusFilter filter={filter} onChange={onChange} />
     </div>
   );
 }

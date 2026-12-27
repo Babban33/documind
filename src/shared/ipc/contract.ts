@@ -12,7 +12,7 @@ import {
 import type { RecognitionLanguage } from '../domain/languages';
 import { locationSchema } from '../domain/location';
 import type { AddModelsResult, ModelItem } from '../domain/models';
-import type { SearchResult } from '../domain/search';
+import { searchModes, type SearchResponse } from '../domain/search';
 import { type Settings, settingsSchema } from '../domain/settings';
 import type { OpenedDocument, ViewedCells, ViewedPage, ViewedSegment } from '../domain/viewer';
 import type { ErrorDetails } from '../errors';
@@ -96,16 +96,21 @@ export const contract = {
   'languages.choose': method<void>()(nothing),
   'languages.remove': method<void>()(z.object({ code: z.string() }).strict()),
 
-  /** Finds passages in the contents of documents, best first. */
-  'search.run': method<SearchResult[]>()(
+  /** Finds passages in the contents of documents. */
+  'search.run': method<SearchResponse>()(
     z
       .object({
         query: z.string().trim().min(1).max(1000),
         filter: documentFilterSchema,
         limit: z.number().int().min(1).max(100),
+        mode: z.enum(searchModes),
       })
       .strict(),
   ),
+
+  /** The last queries, newest first. */
+  'search.history': method<string[]>()(nothing),
+  'search.clearHistory': method<void>()(nothing),
 
   /** Describes one version of a document, and finds where a location is in its text. */
   'viewer.open': method<OpenedDocument>()(

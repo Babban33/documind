@@ -70,6 +70,10 @@ export class Models {
       .get();
   }
 
+  byHash(hash: string): Model | undefined {
+    return this.#options.db.select().from(models).where(eq(models.hash, hash)).get();
+  }
+
   /** Like `default`, but fails if there is no model or its file is no longer the same. */
   require(kind: ModelKind): Model {
     const model = this.default(kind);
