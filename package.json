@@ -18,6 +18,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --build",
+    "licenses": "node scripts/check-licenses.js",
     "test": "node scripts/run-vitest.js run",
     "test:e2e": "playwright test"
   },
