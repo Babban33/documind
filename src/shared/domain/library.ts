@@ -10,6 +10,8 @@ export interface FolderItem {
   total: number;
   ready: number;
   failed: number;
+  /** Whether changes are noticed while the application runs. */
+  watched: boolean;
 }
 
 export interface DocumentItem {
@@ -40,7 +42,7 @@ export interface DocumentDetails extends DocumentItem {
 }
 
 /** Groups of statuses that make sense to a person. */
-export const statusFilters = ['ready', 'processing', 'failed'] as const;
+export const statusFilters = ['ready', 'processing', 'failed', 'missing'] as const;
 
 export const documentFilterSchema = z
   .object({

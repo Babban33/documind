@@ -15,6 +15,7 @@ const citation: Citation = {
   location: { kind: 'page', page: 4 },
   excerpt: 'Revenue',
   lowConfidence: false,
+  isOutdated: false,
 };
 
 function show(text: string): HTMLElement {

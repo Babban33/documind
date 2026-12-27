@@ -1,7 +1,7 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Citation } from '../../shared/domain/answer';
 import type { Database } from '../db/database';
-import { chunks, citations, segments } from '../db/schema';
+import { chunks, citations, documents, documentVersions, segments } from '../db/schema';
 import type { Evidence } from './evidence';
 
 /** Below this certainty of text recognition, a person should compare the text with the image. */
@@ -55,13 +55,19 @@ export function saveCitations(
 /** Finds the citations of messages, in the order of their numbers. */
 export function loadCitations(db: Database, messageIds: number[]): Map<number, Citation[]> {
   const rows = db
-    .select()
+    .select({
+      citation: citations,
+      isOutdated: sql<number>`coalesce(${documentVersions.number} > ${citations.versionNumber}, 0)`,
+    })
     .from(citations)
+    .leftJoin(documents, eq(documents.id, citations.documentId))
+    .leftJoin(documentVersions, eq(documentVersions.id, documents.currentVersionId))
     .where(inArray(citations.messageId, messageIds))
     .orderBy(asc(citations.messageId), asc(citations.number))
     .all();
   const byMessage = new Map<number, Citation[]>();
-  for (const { messageId, number, confidence, documentId, ...row } of rows) {
+  for (const { citation: row, isOutdated } of rows) {
+    const { messageId, number, confidence, documentId } = row;
     const { documentName, folderPath, versionNumber, location, excerpt } = row;
     const citation: Citation = {
       number,
@@ -72,8 +78,14 @@ export function loadCitations(db: Database, messageIds: number[]): Map<number, C
       location,
       excerpt,
       lowConfidence: confidence !== null && confidence < lowConfidence,
+      isOutdated: isOutdated === 1,
     };
     byMessage.set(messageId, [...(byMessage.get(messageId) ?? []), citation]);
   }
   return byMessage;
+}
+
+export function isCited(db: Database, documentId: number): boolean {
+  const where = eq(citations.documentId, documentId);
+  return db.select({ id: citations.id }).from(citations).where(where).get() !== undefined;
 }

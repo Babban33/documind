@@ -16,7 +16,7 @@ async function setUp(read: Read, pageLimitMs?: number) {
     end(new AppError('UNAVAILABLE'));
     return Promise.resolve();
   });
-  const call = vi.fn((_method: string, { page }: { page: number }) => {
+  const call = vi.fn((_method: string, { page }: { page: number; known: string[] }) => {
     const { promise, resolve, reject } =
       Promise.withResolvers<ParserService['recognise']['output']>();
     end = reject;
@@ -55,8 +55,11 @@ async function setUp(read: Read, pageLimitMs?: number) {
 
 const answer = (text: string, confidence: number) =>
   Promise.resolve({
-    text,
-    boxes: [{ start: 0, end: text.length, x: 0, y: 0, width: 1, height: 1, confidence }],
+    pictureHash: text,
+    result: {
+      text,
+      boxes: [{ start: 0, end: text.length, x: 0, y: 0, width: 1, height: 1, confidence }],
+    },
   });
 
 test('fills in the pages that need it, and averages the confidence', async () => {
@@ -126,4 +129,44 @@ test('a cancelled document keeps its digital text', async () => {
   await vi.waitFor(() => expect(call).toHaveBeenCalled());
   await queue.cancel();
   expect(status()).toBe('extracted');
+});
+
+test('reads only the changed pages of a new version', async () => {
+  const {
+    db,
+    call,
+    start,
+    status,
+    texts,
+    versionId,
+    queue,
+    documents: list,
+  } = await setUp((page) => (page === 1 ? answer('One', 90) : answer('Three', 80)));
+  start();
+  await vi.waitFor(() => expect(status()).toBe('extracted'));
+
+  // In the new version, only the picture of the third page is different.
+  const next = db
+    .insert(documentVersions)
+    .values({
+      ...db.select().from(documentVersions).all()[0],
+      id: versionId + 1,
+      number: 2,
+    } as never)
+    .returning()
+    .get();
+  for (const page of [1, 3]) {
+    const location = { kind: 'page' as const, page };
+    db.insert(segments).values({ versionId: next.id, ordinal: page, text: '', location }).run();
+  }
+  call.mockImplementation((_method, { page, known }) => {
+    expect(known).toEqual(['One', 'Three']);
+    return page === 1 ? Promise.resolve({ pictureHash: 'One' }) : answer('Changed', 70);
+  });
+  const documentId = list()[0]?.id ?? 0;
+  const payload = { versionId: next.id, pages: [1, 3] };
+  queue.add({ kind: 'recognise', key: 'next', documentId, payload });
+  await vi.waitFor(() => expect(texts()).toEqual(['One', 'Digital', 'Three', 'One', 'Changed']));
+  const [first, , , copied] = db.select().from(segments).all();
+  expect(copied?.boxes).toEqual(first?.boxes);
 });

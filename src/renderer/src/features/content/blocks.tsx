@@ -29,7 +29,12 @@ function Figure({ title, source, action, children }: FigureProps) {
   );
 }
 
-export function EvidenceCard({ source, number, lowConfidence }: ComponentProps<'EvidenceCard'>) {
+export function EvidenceCard({
+  source,
+  number,
+  lowConfidence,
+  isOutdated,
+}: ComponentProps<'EvidenceCard'>) {
   return (
     <article className="flex flex-col gap-1.5 rounded-lg border border-border bg-surface px-4 py-3">
       <div className="flex items-start gap-1.5">
@@ -42,6 +47,11 @@ export function EvidenceCard({ source, number, lowConfidence }: ComponentProps<'
       {lowConfidence && (
         <p className="text-warning">
           Text recognition was unsure here. Compare it with the original image.
+        </p>
+      )}
+      {isOutdated && (
+        <p className="text-warning">
+          This text is from version {source.versionNumber}. The document has changed since then.
         </p>
       )}
     </article>

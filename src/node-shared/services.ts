@@ -79,6 +79,11 @@ export interface LanguageFile {
   path: string;
 }
 
+export interface RecognisedText {
+  text: string;
+  boxes: TextBox[];
+}
+
 interface StoredFile {
   path: string;
   type: DocumentType;
@@ -92,8 +97,14 @@ export type ParserService = WorkerService & {
   };
   /** Finds the text in an image or in the picture of a page. */
   recognise: {
-    input: StoredFile & { page: number; languages: LanguageFile[] };
-    output: { text: string; boxes: TextBox[] };
+    input: StoredFile & {
+      page: number;
+      languages: LanguageFile[];
+      /** Pictures whose text is known already. */
+      known: string[];
+    };
+    /** There is no result if the picture is known. */
+    output: { pictureHash: string; result?: RecognisedText };
   };
   readCells: {
     input: StoredFile & { sheet: string | undefined; firstRow: number; rowCount: number };

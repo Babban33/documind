@@ -34,11 +34,13 @@ const extractors: Partial<Record<DocumentType, () => Promise<Extractor>>> = {
 const handlers: ServiceHandlers<ParserService> = {
   isNetworkBlocked: () => isNetworkBlocked(),
   drawPage: async (input) => (await import('./viewer')).drawPage(input),
-  recognise: async ({ path, type, page, languages }) => {
+  recognise: async ({ path, type, page, languages, known }) => {
     const { drawFile, openOnce } = await import('./open-file');
-    const { recognise, pageWidth } = await import('./ocr');
+    const { hashPicture, pageWidth, recognise } = await import('./ocr');
     const picture = await drawFile(await openOnce(path, type), page, pageWidth);
-    return recognise(picture, languages);
+    const pictureHash = hashPicture(picture, languages);
+    if (known.includes(pictureHash)) return { pictureHash };
+    return { pictureHash, result: await recognise(picture, languages) };
   },
   readCells: async (input) => (await import('./viewer')).readCells(input),
   extract: async ({ path, name, type }, { signal, emit }) => {

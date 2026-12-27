@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { gunzipSync } from 'node:zlib';
 import { type Canvas, createCanvas, type Image } from '@napi-rs/canvas';
-import type { LanguageFile } from '../node-shared/services';
+import type { LanguageFile, RecognisedText } from '../node-shared/services';
 import type { TextBox } from '../shared/domain/location';
 import { AppError } from '../shared/errors';
 import { cleanText } from './extractor';
@@ -21,11 +22,6 @@ interface TesseractApi {
 interface TesseractModule {
   TessBaseAPI: new () => TesseractApi;
   FS: { writeFile(path: string, content: Uint8Array): void };
-}
-
-export interface Recognition {
-  text: string;
-  boxes: TextBox[];
 }
 
 const neuralEngine = 1;
@@ -147,11 +143,21 @@ interface Attempt {
   angle: number;
 }
 
+/** Equal pictures give the same text, as long as the languages are the same. */
+export function hashPicture(picture: Canvas, languages: LanguageFile[]): string {
+  const { width, height } = picture;
+  const names = languages.map(({ code }) => code).join('+');
+  return createHash('sha256')
+    .update(`${names} ${width}x${height}`)
+    .update(picture.data())
+    .digest('hex');
+}
+
 /** Reads the text in a picture, also when it is turned or a little crooked. */
 export async function recognise(
   picture: Canvas | Image,
   languages: LanguageFile[],
-): Promise<Recognition> {
+): Promise<RecognisedText> {
   const { module, api } = await openEngine(languages);
   const upright = resize(picture);
 
@@ -182,7 +188,7 @@ export async function recognise(
 }
 
 /** Joins the words to lines, and gives each word its place in the original picture. */
-function assemble(attempt: Attempt, width: number, height: number): Recognition {
+function assemble(attempt: Attempt, width: number, height: number): RecognisedText {
   const { words, quarters, angle } = attempt;
   const boxes: TextBox[] = [];
   let text = '';

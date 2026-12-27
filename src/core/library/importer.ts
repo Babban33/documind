@@ -6,10 +6,11 @@ import type { ImportResult } from '../../shared/domain/library';
 import { AppError, type ErrorCode } from '../../shared/errors';
 import type { Database } from '../db/database';
 import type { ContentStore } from '../db/content-store';
-import { blobs, documents, documentVersions, importIssues } from '../db/schema';
+import { blobs, documents, documentVersions, importIssues, skippedFiles } from '../db/schema';
 import type { Job, JobContext, JobHandler, JobQueue } from '../jobs/queue';
 import { checkFile, toFileError, typeFromName } from './file-check';
 import { findSameContent } from './library';
+import { removeLostFolder, wasRenamed } from './missing-files';
 
 export interface FoundFile {
   path: string;
@@ -17,6 +18,11 @@ export interface FoundFile {
   size: number;
   modifiedAt: number;
 }
+
+/** Shows cheaply whether a file changed. */
+type FileState = Pick<FoundFile, 'size' | 'modifiedAt'>;
+
+const copyAttempts = 3;
 
 interface ImporterOptions {
   db: Database;
@@ -65,8 +71,11 @@ export class Importer {
     return result;
   }
 
-  /** Notes a file and queues it. Returns false if the library already has it unchanged. */
-  addFile(file: FoundFile, folderId: number | null): boolean {
+  /**
+   * Notes a file and queues it. Returns false if the library already has it unchanged.
+   * Looking for changes also leaves out files that failed before or that the user removed.
+   */
+  addFile(file: FoundFile, folderId: number | null, { onlyChanges = false } = {}): boolean {
     const { path, type, size, modifiedAt } = file;
     const existing = this.#db.select().from(documents).where(eq(documents.sourcePath, path)).get();
     const values = {
@@ -76,6 +85,8 @@ export class Importer {
       ...(folderId === null ? {} : { folderId }),
     };
     if (!existing) {
+      if (onlyChanges && this.#isSkipped(file)) return false;
+      this.#db.delete(skippedFiles).where(eq(skippedFiles.sourcePath, path)).run();
       const { id } = this.#db
         .insert(documents)
         .values({ ...values, name: basename(path), type, sourcePath: path, status: 'selected' })
@@ -87,11 +98,26 @@ export class Importer {
     const isUnchanged =
       existing.sourceSize === size &&
       existing.sourceModifiedAt === modifiedAt &&
-      existing.status !== 'failed' &&
-      existing.status !== 'cancelled';
-    this.#db.update(documents).set(values).where(eq(documents.id, existing.id)).run();
+      (onlyChanges || (existing.status !== 'failed' && existing.status !== 'cancelled'));
+    const isNoted =
+      isUnchanged &&
+      !existing.sourceMissing &&
+      (folderId === null || existing.folderId === folderId);
+    if (!isNoted) {
+      this.#db.update(documents).set(values).where(eq(documents.id, existing.id)).run();
+    }
     if (!isUnchanged) this.#queueImport(existing.id);
     return !isUnchanged;
+  }
+
+  #isSkipped({ path, size, modifiedAt }: FoundFile): boolean {
+    const skipped = this.#db
+      .select()
+      .from(skippedFiles)
+      .where(eq(skippedFiles.sourcePath, path))
+      .get();
+    if (!skipped) return false;
+    return skipped.removed || (skipped.size === size && skipped.modifiedAt === modifiedAt);
   }
 
   /** Processes documents again from the start, using the stored copy when there is one. */
@@ -146,19 +172,27 @@ export class Importer {
     if (!document) return;
     const { id, sourcePath, type } = document;
     const latest = this.#latestVersion(id);
+    const state = { size: document.sourceSize, modifiedAt: document.sourceModifiedAt };
 
     let stored: Awaited<ReturnType<ContentStore['add']>>;
     try {
-      await checkFile(sourcePath, type);
-      stored = await this.#store.add(sourcePath, signal);
+      stored = await this.#copy(sourcePath, type, state, signal);
     } catch (error) {
       const reason = toFileError(error);
       if (!(reason instanceof AppError) || reason.code === 'DISK_FULL') throw reason;
       this.report(sourcePath, reason.code);
-      if (!latest) this.#db.delete(documents).where(eq(documents.id, id)).run();
+      // Another program can have locked the file for a moment, so it is tried again next time.
+      const isTemporary = reason.code === 'FILE_UNREADABLE';
+      if (latest) {
+        if (isTemporary) this.#noteState(id, { ...state, modifiedAt: 0 });
+      } else {
+        this.#db.delete(documents).where(eq(documents.id, id)).run();
+        if (!isTemporary) this.#skip(sourcePath, state);
+      }
       return;
     }
     signal.throwIfAborted();
+    this.#noteState(id, state);
     this.#db.delete(importIssues).where(eq(importIssues.sourcePath, sourcePath)).run();
     if (latest?.blobHash === stored.hash) {
       if (document.status === 'failed' || document.status === 'cancelled') {
@@ -167,14 +201,35 @@ export class Importer {
       return;
     }
 
+    const sameContent = latest ? undefined : findSameContent(this.#db, stored.hash, id);
+    const wasMoved =
+      sameContent?.type === type && (await wasRenamed(sameContent.sourcePath)) && !signal.aborted;
+
     this.#db.transaction((tx) => {
       // Keep a record of every stored file, so that unused ones are found and deleted.
       tx.insert(blobs).values(stored).onConflictDoNothing().run();
 
-      const sameContent = latest ? undefined : findSameContent(this.#db, stored.hash, id);
-      if (sameContent !== undefined) {
-        this.report(sourcePath, 'DUPLICATE', sameContent);
+      if (sameContent) {
         tx.delete(documents).where(eq(documents.id, id)).run();
+        if (wasMoved) {
+          // The document keeps its versions, search data and citations.
+          const { name, folderId, sourceSize, sourceModifiedAt } = document;
+          tx.update(documents)
+            .set({
+              name,
+              folderId,
+              sourcePath,
+              sourceSize,
+              sourceModifiedAt,
+              sourceMissing: false,
+              updatedAt: new Date(),
+            })
+            .where(eq(documents.id, sameContent.id))
+            .run();
+        } else {
+          this.report(sourcePath, 'DUPLICATE', sameContent.name);
+          this.#skip(sourcePath, state, sameContent.id);
+        }
         return;
       }
       const version = tx
@@ -188,6 +243,42 @@ export class Importer {
         .run();
       this.#queueExtraction(id, version.id);
     });
+    if (wasMoved) await removeLostFolder(this.#db, sameContent.folderId);
+  }
+
+  /**
+   * Checks and copies a file. Afterwards, `state` describes the file that was copied, because a
+   * program can write to it at the same time.
+   */
+  async #copy(path: string, type: DocumentType, state: FileState, signal: AbortSignal) {
+    for (let attempt = 1; ; attempt += 1) {
+      const before = await stat(path);
+      state.size = before.size;
+      state.modifiedAt = before.mtimeMs;
+      await checkFile(path, type);
+      const stored = await this.#store.add(path, signal);
+      const after = await stat(path);
+      const isSame = after.size === before.size && after.mtimeMs === before.mtimeMs;
+      if (isSame || attempt === copyAttempts) return stored;
+    }
+  }
+
+  #noteState(documentId: number, { size, modifiedAt }: FileState): void {
+    this.#db
+      .update(documents)
+      .set({ sourceSize: size, sourceModifiedAt: modifiedAt })
+      .where(eq(documents.id, documentId))
+      .run();
+  }
+
+  /** Remembers a file that cannot be used, so that it is not read again until it changes. */
+  #skip(sourcePath: string, { size, modifiedAt }: FileState, sameAs: number | null = null): void {
+    const values = { size, modifiedAt, sameAs, removed: false };
+    this.#db
+      .insert(skippedFiles)
+      .values({ sourcePath, ...values })
+      .onConflictDoUpdate({ target: skippedFiles.sourcePath, set: values })
+      .run();
   }
 
   #latestVersion(documentId: number) {

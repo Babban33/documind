@@ -5,6 +5,7 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lte,
   notInArray,
@@ -34,6 +35,7 @@ import {
   folders,
   importIssues,
   jobs,
+  skippedFiles,
 } from '../db/schema';
 
 const endedEarly: DocumentStatus[] = ['failed', 'cancelled'];
@@ -56,6 +58,7 @@ export function matchesFilter(filter: DocumentFilter): SQL | undefined {
     name ? sql`instr(lower(${documents.name}), lower(${name})) > 0` : undefined,
     types?.length ? inArray(documents.type, types) : undefined,
     status === 'ready' ? eq(documents.status, 'ready') : undefined,
+    status === 'missing' ? eq(documents.sourceMissing, true) : undefined,
     status === 'failed' ? inArray(documents.status, endedEarly) : undefined,
     status === 'processing' ? notInArray(documents.status, ['ready', ...endedEarly]) : undefined,
     modifiedFrom === undefined ? undefined : gte(documents.sourceModifiedAt, modifiedFrom),
@@ -106,7 +109,12 @@ export class Library {
 
   #folders() {
     return this.#db
-      .select({ id: folders.id, parentId: folders.parentId, name: folders.name })
+      .select({
+        id: folders.id,
+        parentId: folders.parentId,
+        name: folders.name,
+        watched: folders.watched,
+      })
       .from(folders)
       .orderBy(sql`${folders.name} COLLATE NOCASE`)
       .all();
@@ -116,6 +124,20 @@ export class Library {
     const folder = this.#db.select().from(folders).where(eq(folders.id, folderId)).get();
     if (!folder) throw new AppError('NOT_FOUND');
     return folder.sourcePath;
+  }
+
+  setWatched(folderId: number, watched: boolean): void {
+    this.#db.update(folders).set({ watched }).where(eq(folders.id, folderId)).run();
+  }
+
+  /** The folders on this computer that are watched for changes. */
+  watchedPaths(): string[] {
+    return this.#db
+      .select({ path: folders.sourcePath })
+      .from(folders)
+      .where(eq(folders.watched, true))
+      .all()
+      .map(({ path }) => path);
   }
 
   /** Maps each folder to its full path. */
@@ -197,11 +219,24 @@ export class Library {
 
   /** Deletes documents with their text, search data and versions. */
   remove(documentIds: number[]): void {
-    this.#db.delete(documents).where(inArray(documents.id, documentIds)).run();
+    this.#db.transaction((tx) => {
+      const chosen = tx
+        .select({ sourcePath: documents.sourcePath })
+        .from(documents)
+        // Only folders are searched for new files.
+        .where(and(inArray(documents.id, documentIds), isNotNull(documents.folderId)))
+        .all();
+      for (const { sourcePath } of chosen) keepRemoved(tx, sourcePath);
+      tx.delete(documents).where(inArray(documents.id, documentIds)).run();
+    });
   }
 
   removeFolder(folderId: number): void {
-    this.#db.delete(folders).where(eq(folders.id, folderId)).run();
+    this.#db.transaction((tx) => {
+      const folder = tx.select().from(folders).where(eq(folders.id, folderId)).get();
+      if (folder && folder.parentId !== null) keepRemoved(tx, folder.sourcePath);
+      tx.delete(folders).where(eq(folders.id, folderId)).run();
+    });
   }
 
   /** Deletes stored originals that no version uses. Must not run while a file is being added. */
@@ -271,6 +306,14 @@ export class Library {
   }
 }
 
+/** Looking for changes must not bring back what the user removed. */
+function keepRemoved(db: Pick<Database, 'insert'>, sourcePath: string): void {
+  db.insert(skippedFiles)
+    .values({ sourcePath, removed: true })
+    .onConflictDoUpdate({ target: skippedFiles.sourcePath, set: { removed: true } })
+    .run();
+}
+
 function toItem(
   { document, versionNumber }: { document: typeof documents.$inferSelect; versionNumber: number },
   folderPaths: Map<number, string>,
@@ -293,9 +336,10 @@ function toItem(
 }
 
 /** Documents that hold this content now, other than the given one. */
-export function findSameContent(db: Database, hash: string, exceptId: number): string | undefined {
+export function findSameContent(db: Database, hash: string, exceptId: number) {
+  const { id, name, type, sourcePath, folderId } = documents;
   return db
-    .select({ name: documents.name })
+    .select({ id, name, type, sourcePath, folderId })
     .from(documentVersions)
     .innerJoin(documents, eq(documents.id, documentVersions.documentId))
     .where(
@@ -305,5 +349,5 @@ export function findSameContent(db: Database, hash: string, exceptId: number): s
         or(eq(documents.currentVersionId, documentVersions.id), isNull(documents.currentVersionId)),
       ),
     )
-    .get()?.name;
+    .get();
 }

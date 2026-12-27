@@ -1,32 +1,9 @@
 import { expect, test } from 'vitest';
 import { chunks, documents, documentVersions, segments } from '../../../src/core/db/schema';
-import type { ExtractionPart } from '../../../src/shared/domain/extraction';
-import { setUpLibrary } from './library-set-up';
+import { pagesParser, setUpLibrary } from './library-set-up';
 
-/** A parser that gives one page for each paragraph of a file. */
 async function setUp() {
-  const { readFile } = await import('node:fs/promises');
-  const extract = async (
-    { path }: { path: string },
-    { onEvent }: { onEvent: (part: ExtractionPart) => void },
-  ) => {
-    const pages = (await readFile(path, 'utf8')).split('\n\n');
-    onEvent({
-      progress: 1,
-      segments: pages.map((text, index) => ({ text, location: { kind: 'page', page: index + 1 } })),
-    });
-    return { unitCount: pages.length, pagesToRecognise: [] };
-  };
-  const set = await setUpLibrary({
-    chunks: true,
-    parsers: {
-      get: () =>
-        Promise.resolve({
-          call: (_method: string, input: never, options: never) => extract(input, options),
-        } as never),
-      stop: () => Promise.resolve(),
-    },
-  });
+  const set = await setUpLibrary({ chunks: true, parsers: pagesParser() });
   const passages = () =>
     set.db
       .select()
