@@ -23,6 +23,8 @@ export const componentSchemas = {
       number: z.number().int().positive().optional(),
       /** Set when text recognition was unsure about this passage. */
       lowConfidence: z.boolean().optional(),
+      /** Set when the document has changed since. */
+      isOutdated: z.boolean().optional(),
     })
     .strict(),
   DataTable: z

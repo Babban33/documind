@@ -143,8 +143,11 @@ function FolderHeading({ folder, onRemoved }: { folder: FolderItem; onRemoved: (
   const [isRemoving, setRemoving] = useState(false);
   const folderId = folder.id;
   const scan = useLibraryAction(() => request('folders.scan', { folderId }));
+  const watch = useLibraryAction((watched: boolean) =>
+    request('folders.watch', { folderId, watched }),
+  );
   const remove = useLibraryAction(() => request('folders.remove', { folderId }));
-  const error = scan.error ?? remove.error;
+  const error = scan.error ?? watch.error ?? remove.error;
   return (
     <>
       <div className="flex items-center gap-1">
@@ -156,7 +159,11 @@ function FolderHeading({ folder, onRemoved }: { folder: FolderItem; onRemoved: (
               onSelect: () =>
                 navigate({ area: 'chat', scope: { folders: [folder], documents: [] } }),
             },
-            { label: 'Look for new and changed files', onSelect: () => scan.mutate() },
+            { label: 'Look for changes now', onSelect: () => scan.mutate() },
+            {
+              label: folder.watched ? 'Stop watching for changes' : 'Watch for changes',
+              onSelect: () => watch.mutate(!folder.watched),
+            },
             { label: 'Remove folder', danger: true, onSelect: () => setRemoving(true) },
           ]}
         >
@@ -164,6 +171,7 @@ function FolderHeading({ folder, onRemoved }: { folder: FolderItem; onRemoved: (
             <MoreHorizontal size={16} />
           </IconButton>
         </Menu>
+        {folder.watched && <p className="text-text-muted">Watched for changes</p>}
       </div>
       {error && <ErrorState error={error} />}
       {isRemoving && (

@@ -11,12 +11,14 @@ import type {
 } from '../node-shared/services';
 import { startBackgroundProcess } from '../node-shared/worker-process';
 import { Answering } from './answering/answering';
+import { isCited } from './answering/citation-store';
 import { Conversations } from './answering/conversations';
 import { openDatabase } from './db/database';
 import { ContentStore } from './db/content-store';
 import { JobQueue } from './jobs/queue';
 import { Extraction } from './library/extraction';
 import { FolderScanner } from './library/folder-scanner';
+import { FolderWatcher } from './library/folder-watcher';
 import { Importer } from './library/importer';
 import { Languages } from './library/languages';
 import { Library } from './library/library';
@@ -46,6 +48,8 @@ const getHost = () => {
 function sendEvent(event: HostService['sendEvent']['input']): void {
   host?.call('sendEvent', event).catch((error: unknown) => log.error('event-failed', error));
 }
+
+const chatChanged = () => sendEvent({ name: 'chat.changed', payload: {} });
 
 const workers = new Workers(getHost, (port) => createPeer(port, {}));
 
@@ -92,7 +96,17 @@ const store = new ContentStore(join(config.dataFolder, 'originals'));
 const library = new Library(db, store);
 const importer = new Importer({ db, store, queue: () => queue });
 
-const scanner = new FolderScanner({ db, importer, ownFolder: config.dataFolder });
+const scanner: FolderScanner = new FolderScanner({
+  db,
+  importer,
+  queue: () => queue,
+  ownFolder: config.dataFolder,
+});
+const watcher = new FolderWatcher({
+  ownFolder: config.dataFolder,
+  onChange: (paths) => paths.forEach((path) => scanner.lookForChanges(path)),
+  onError: (error) => log.error('watching-failed', error),
+});
 
 const extraction = new Extraction({
   db,
@@ -110,7 +124,11 @@ const extraction = new Extraction({
 const chunking = new Chunking({
   db,
   queue: () => queue,
-  onChunked: (documentId, versionId) => indexing.add(documentId, versionId),
+  onChunked: (documentId, versionId) => {
+    indexing.add(documentId, versionId);
+    // Citations show whether their document has changed.
+    if (isCited(db, documentId)) chatChanged();
+  },
 });
 
 const vectorIndex = new ExactVectorIndex(db);
@@ -147,7 +165,7 @@ const conversations = new Conversations({
   answering,
   onProgress: (conversationId, message) =>
     sendEvent({ name: 'chat.progress', payload: { conversationId, message } }),
-  onChanged: () => sendEvent({ name: 'chat.changed', payload: {} }),
+  onChanged: () => chatChanged(),
   onUnexpectedError: (error) => log.error('answer-failed', error),
 });
 
@@ -189,6 +207,7 @@ const queue: JobQueue = new JobQueue({
   db,
   handlers: {
     scan: scanner.job,
+    check: scanner.checkJob,
     import: importer.importJob,
     extract: extraction.job,
     recognise: recognition.job,
@@ -210,7 +229,16 @@ const queue: JobQueue = new JobQueue({
 });
 
 /** Work that a person started, directly or by adding documents. */
-const visibleWork = ['scan', 'import', 'extract', 'recognise', 'chunk', 'embed', 'reindex'];
+const visibleWork = [
+  'scan',
+  'check',
+  'import',
+  'extract',
+  'recognise',
+  'chunk',
+  'embed',
+  'reindex',
+];
 
 const handlers: ServiceHandlers<CoreService> = {
   'privacy.check': async () => {
@@ -237,14 +265,21 @@ const handlers: ServiceHandlers<CoreService> = {
   'activity.get': () => library.activity(),
   'activity.cancel': () => void queue.cancel({ kinds: visibleWork }),
   'folders.list': () => library.folders(),
-  'folders.scan': async ({ folderId }) => {
-    await importer.importPaths([library.sourcePathOf(folderId)]);
+  'folders.scan': ({ folderId }) => scanner.lookForChanges(library.sourcePathOf(folderId)),
+  'folders.watch': ({ folderId, watched }) => {
+    library.setWatched(folderId, watched);
+    watcher.update(library.watchedPaths());
+    // Changes from before this moment would stay unnoticed.
+    if (watched) scanner.lookForChanges(library.sourcePathOf(folderId));
+    libraryChanged();
   },
   'folders.remove': ({ folderId }) => {
     void queue.cancel({ kinds: ['scan'] });
     void queue.cancel({ documentIds: library.documentIds({ folderId }) });
     library.removeFolder(folderId);
+    watcher.update(library.watchedPaths());
     queue.add({ kind: 'cleanup', key: 'cleanup' });
+    chatChanged();
   },
   'documents.list': ({ filter, offset, limit }) => library.documents(filter, offset, limit),
   'documents.ids': ({ filter }) => library.documentIds(filter),
@@ -253,6 +288,7 @@ const handlers: ServiceHandlers<CoreService> = {
     void queue.cancel({ documentIds });
     library.remove(documentIds);
     queue.add({ kind: 'cleanup', key: 'cleanup' });
+    chatChanged();
   },
   'documents.reprocess': ({ documentIds }) => importer.reprocess(documentIds),
 
@@ -315,7 +351,7 @@ onConnect((peer, port) => {
   if (peer === 'host') {
     host = createPeer<HostService>(port, handlers);
     // After a crash, an answer that was being written is stored as stopped.
-    sendEvent({ name: 'chat.changed', payload: {} });
+    chatChanged();
     settings.watch(({ theme }) => void getHost().call('setTheme', { theme }));
     queue.add({ kind: 'cleanup', key: 'cleanup' });
     void viewer.prepare();
@@ -323,6 +359,8 @@ onConnect((peer, port) => {
     void store.prepare().then(() => {
       queue.start();
       indexing.update();
+      scanner.lookForAllChanges();
+      watcher.update(library.watchedPaths());
     });
   } else if (peer !== 'core') {
     workers.connected(peer, port);

@@ -286,6 +286,7 @@ export class Conversations {
             location: passage.location,
             excerpt: passage.text,
             lowConfidence: false,
+            isOutdated: false,
           }))
         : citations,
     };

@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, ne, sql } from 'drizzle-orm';
 import type { RpcPeer } from '../../node-shared/rpc';
 import type { LanguageFile, ParserService } from '../../node-shared/services';
 import type { DocumentType } from '../../shared/domain/documents';
@@ -62,6 +62,7 @@ export class Recognition {
     const path = store.pathOf(found.hash);
 
     clearTimeout(this.#idleTimer);
+    const known = this.#earlierPages(documentId, versionId);
     let failed = 0;
     let lastError: unknown;
     try {
@@ -82,8 +83,13 @@ export class Recognition {
         // Pages that were read before an interruption have boxes.
         if (segment && !segment.boxes?.some(({ confidence }) => confidence !== undefined)) {
           try {
-            const { text, boxes } = await this.#readPage(path, type, page, signal);
-            db.update(segments).set({ text, boxes }).where(eq(segments.id, segment.id)).run();
+            const input = { path, type, page, known: [...known.keys()] };
+            const { pictureHash, result } = await this.#readPage(input, signal);
+            const content = result ?? this.#contentOf(known.get(pictureHash));
+            db.update(segments)
+              .set({ ...content, pictureHash })
+              .where(eq(segments.id, segment.id))
+              .run();
           } catch (error) {
             signal.throwIfAborted();
             // One bad page must not stop the others.
@@ -116,7 +122,37 @@ export class Recognition {
     });
   }
 
-  async #readPage(path: string, type: DocumentType, page: number, signal: AbortSignal) {
+  /** Pages of other versions by their picture, so that only changed ones are read again. */
+  #earlierPages(documentId: number, versionId: number): Map<string, number> {
+    const rows = this.#options.db
+      .select({ id: segments.id, hash: segments.pictureHash })
+      .from(segments)
+      .innerJoin(documentVersions, eq(documentVersions.id, segments.versionId))
+      .where(
+        and(
+          eq(documentVersions.documentId, documentId),
+          ne(documentVersions.id, versionId),
+          isNotNull(segments.pictureHash),
+        ),
+      )
+      .all();
+    return new Map(rows.map(({ id, hash }) => [hash ?? '', id]));
+  }
+
+  #contentOf(segmentId: number | undefined) {
+    const row = this.#options.db
+      .select({ text: segments.text, boxes: segments.boxes })
+      .from(segments)
+      .where(eq(segments.id, segmentId ?? 0))
+      .get();
+    if (!row) throw new AppError('INTERNAL');
+    return row;
+  }
+
+  async #readPage(
+    input: { path: string; type: DocumentType; page: number; known: string[] },
+    signal: AbortSignal,
+  ) {
     const { reader } = this.#options;
     const languages = await this.#options.languages();
     for (let attempt = 1; ; attempt += 1) {
@@ -130,7 +166,7 @@ export class Recognition {
       // The engine cannot be interrupted, so stopping means ending its process.
       signal.addEventListener('abort', stop, { once: true });
       try {
-        return await process.call('recognise', { path, type, page, languages });
+        return await process.call('recognise', { ...input, languages });
       } catch (error) {
         signal.throwIfAborted();
         if (timedOut) throw new AppError('TIMED_OUT');

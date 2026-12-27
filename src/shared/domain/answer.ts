@@ -24,4 +24,6 @@ export interface Citation extends Source {
   number: number;
   /** Text recognition was unsure about this passage. */
   lowConfidence: boolean;
+  /** The document has a newer version than the one that was read. */
+  isOutdated: boolean;
 }

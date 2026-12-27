@@ -251,15 +251,16 @@ test('stores the excerpt and version, which outlast the document', () => {
     location: old.location,
     excerpt: 'Old text about the rent',
     lowConfidence: true,
+    isOutdated: false,
   };
   expect(load()).toEqual([
     expected,
     { ...expected, number: 2, documentId: null, lowConfidence: false },
   ]);
 
-  // A new version changes nothing, because the old one is kept.
+  // The citation still shows the old text, and says that there is a newer one.
   setPages(documentId, ['New text']);
-  expect(load()?.[0]).toEqual(expected);
+  expect(load()?.[0]).toEqual({ ...expected, isOutdated: true });
   library.remove([documentId]);
   expect(load()?.[0]).toEqual({ ...expected, documentId: null });
 });

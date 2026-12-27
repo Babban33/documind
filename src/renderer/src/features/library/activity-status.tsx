@@ -7,6 +7,7 @@ import { useActivity, useLibraryAction } from './library-queries';
 
 const stages: Record<string, string> = {
   scan: 'Looking for documents in',
+  check: 'Looking for changed documents',
   import: 'Copying',
   extract: 'Reading',
   recognise: 'Recognising text in',

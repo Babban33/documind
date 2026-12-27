@@ -9,7 +9,12 @@ interface FilterProps {
   onChange: (filter: DocumentFilter) => void;
 }
 
-const statusNames = { ready: 'Ready', processing: 'In progress', failed: 'Failed' };
+const statusNames: Record<(typeof statusFilters)[number], string> = {
+  ready: 'Ready',
+  processing: 'In progress',
+  failed: 'Failed',
+  missing: 'Original file missing',
+};
 
 export function TypeFilter({ filter, onChange }: FilterProps) {
   return (

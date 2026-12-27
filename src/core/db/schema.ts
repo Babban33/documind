@@ -105,6 +105,22 @@ export const importIssues = sqliteTable('import_issues', {
   createdAt: createdAt(),
 });
 
+/** Files and folders that looking for changes must leave alone. Adding them by hand still works. */
+export const skippedFiles = sqliteTable(
+  'skipped_files',
+  {
+    sourcePath: text('source_path').primaryKey(),
+    /** The state in which the file could not be used. A later state is tried again. */
+    size: integer('size'),
+    modifiedAt: real('modified_at'),
+    /** The document that already has this content. */
+    sameAs: integer('same_as').references(() => documents.id, { onDelete: 'set null' }),
+    /** The user removed it from the library. */
+    removed: integer('removed', { mode: 'boolean' }).notNull().default(false),
+  },
+  (table) => [index('skipped_files_same_as').on(table.sameAs)],
+);
+
 export const documentVersions = sqliteTable(
   'document_versions',
   {
@@ -143,6 +159,8 @@ export const segments = sqliteTable(
     text: text('text').notNull(),
     location: json<SourceLocation>('location').notNull(),
     boxes: json<TextBox[]>('boxes'),
+    /** Identifies the picture and the languages of recognised text, to use it again. */
+    pictureHash: text('picture_hash'),
   },
   (table) => [uniqueIndex('segments_ordinal').on(table.versionId, table.ordinal)],
 );

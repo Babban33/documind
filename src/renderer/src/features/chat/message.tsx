@@ -121,10 +121,11 @@ function Evidence({ message: { id, citations } }: { message: ChatMessage }) {
           <Surface
             messages={buildSurface(
               `evidence_${id}`,
-              citations.map(({ number, lowConfidence, ...source }) => ({
+              citations.map(({ number, lowConfidence, isOutdated, ...source }) => ({
                 component: 'EvidenceCard',
                 number,
                 lowConfidence,
+                isOutdated,
                 source,
               })),
             )}

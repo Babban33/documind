@@ -63,7 +63,9 @@ export const contract = {
 
   'folders.list': method<FolderItem[]>()(nothing),
   /** Looks for new and changed files in the original folder. */
+  /** Looks for new, changed and deleted files. */
   'folders.scan': method<void>()(z.object({ folderId: id }).strict()),
+  'folders.watch': method<void>()(z.object({ folderId: id, watched: z.boolean() }).strict()),
   'folders.remove': method<void>()(z.object({ folderId: id }).strict()),
 
   'documents.list': method<DocumentPage>()(
