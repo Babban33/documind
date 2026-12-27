@@ -109,6 +109,18 @@ export class Search {
     }
   }
 
+  /** Passages from the whole length of a document, so that the first few already represent it. */
+  sample(documentId: number, limit: number): SearchResult[] {
+    const ids = this.#options.db
+      .select({ id: chunks.id })
+      .from(chunks)
+      .where(eq(chunks.documentId, documentId))
+      .orderBy(chunks.ordinal)
+      .all()
+      .map(({ id }) => id);
+    return this.#describe('', spread(ids).slice(0, limit));
+  }
+
   /** Adds the text and source of each passage, and keeps the order. */
   #describe(query: string, chunkIds: number[]): SearchResult[] {
     const { db, library, keywords } = this.#options;
@@ -139,4 +151,18 @@ export class Search {
       return [{ ...result, folderPath, matches: matches.get(id) ?? [] }];
     });
   }
+}
+
+/** Sorts the first and last item to the front, then the middle, then the quarters and so on. */
+export function spread<Item>(items: Item[]): Item[] {
+  const order = new Set<Item>();
+  const add = (index: number) => {
+    const item = items[Math.round(index)];
+    if (item !== undefined) order.add(item);
+  };
+  const last = items.length - 1;
+  for (let parts = 1; order.size < items.length; parts *= 2) {
+    for (let part = 0; part <= parts; part += 1) add((last * part) / parts);
+  }
+  return [...order];
 }

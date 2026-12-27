@@ -60,7 +60,10 @@ export function matchesFilter(filter: DocumentFilter): SQL | undefined {
     status === 'processing' ? notInArray(documents.status, ['ready', ...endedEarly]) : undefined,
     modifiedFrom === undefined ? undefined : gte(documents.sourceModifiedAt, modifiedFrom),
     modifiedTo === undefined ? undefined : lte(documents.sourceModifiedAt, modifiedTo),
-    documentIds ? inArray(documents.id, documentIds) : undefined,
+    // One parameter, because the list can be longer than the number of parameters that are allowed.
+    documentIds
+      ? sql`${documents.id} IN (SELECT value FROM json_each(${JSON.stringify(documentIds)}))`
+      : undefined,
   );
 }
 
