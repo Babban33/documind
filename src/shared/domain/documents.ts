@@ -48,6 +48,8 @@ export const columnTypes = ['number', 'date', 'boolean', 'text'] as const;
 export interface TableColumn {
   name: string;
   type: (typeof columnTypes)[number];
-  /** A currency sign or a percent sign that all numbers in the column share. */
+  /** The currency sign or percent sign of the numbers in the column. */
   unit?: string;
+  /** The numbers have different units, so that nobody can calculate with them. */
+  hasMixedUnits?: boolean;
 }

@@ -21,6 +21,7 @@ import type { AddModelsResult, ModelItem, ModelKind } from '../domain/models';
 import { searchModes, type SearchResponse } from '../domain/search';
 import { type Settings, settingsSchema } from '../domain/settings';
 import { summaryScopes, type SummaryState } from '../domain/summaries';
+import type { TableItem, TablePage, TableRow, TableSummary, Trend } from '../domain/tables';
 import type { OpenedDocument, ViewedCells, ViewedPage, ViewedSegment } from '../domain/viewer';
 import type { ErrorDetails } from '../errors';
 
@@ -39,6 +40,9 @@ const id = z.number().int().positive();
 const version = z.object({ documentId: id, versionNumber: id }).strict();
 const conversation = z.object({ conversationId: id }).strict();
 const documentIds = z.object({ documentIds: z.array(id).min(1) }).strict();
+
+const table = z.object({ tableId: id }).strict();
+const columnIndex = z.number().int().min(0);
 
 const summaryTarget = z
   .object({
@@ -135,6 +139,40 @@ export const contract = {
   /** Starts to write a summary, or continues with one that was stopped. */
   'summary.write': method<void>()(summaryTarget),
   'summary.stop': method<void>()(summaryTarget),
+
+  /** The tables in the current versions of documents. */
+  'tables.list': method<TablePage>()(
+    z
+      .object({
+        name: z.string().max(200).optional(),
+        documentId: id.optional(),
+        offset: z.number().int().min(0),
+        limit: z.number().int().min(1).max(200),
+      })
+      .strict(),
+  ),
+  'tables.get': method<TableItem>()(table),
+  'tables.rows': method<TableRow[]>()(
+    table.extend({ offset: z.number().int().min(0), limit: z.number().int().min(1).max(500) }),
+  ),
+  'tables.summary': method<TableSummary>()(table),
+  'tables.trend': method<Trend>()(
+    table.extend({
+      trend: z.discriminatedUnion('by', [
+        z
+          .object({
+            by: z.literal('rows'),
+            column: columnIndex,
+            combine: z.enum(['sum', 'average']).optional(),
+          })
+          .strict(),
+        z.object({ by: z.literal('columns'), row: z.number().int().min(0).nullable() }).strict(),
+      ]),
+    }),
+  ),
+  /** Allows calculations with a table that was read from the layout of a page. */
+  'tables.confirm': method<void>()(table),
+  'tables.remove': method<void>()(table),
 
   'chat.list': method<ConversationItem[]>()(nothing),
   'chat.get': method<Conversation>()(conversation),

@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import chardet from 'chardet';
 import { type Block, emitGroups, groupBlocks } from './blocks';
 import { cleanText, type ExtractionContext, type Extractor } from './extractor';
+import { emitTable, type FoundTable } from './tables';
+import { interpret, usesDecimalComma } from './values';
 
 /** Reads text in the encoding that it was written in. */
 export function decodeText(content: Buffer): string {
@@ -33,7 +35,10 @@ export const extractText: Extractor = async (path, context) => {
 
 /** Keeps the Markdown as it is written. Only the headings are interpreted. */
 export const extractMarkdown: Extractor = async (path, context) => {
-  await emitLines(markdownBlocks(toLines(await readFile(path))), context);
+  const lines = toLines(await readFile(path));
+  const blocks = markdownBlocks(lines);
+  await emitLines(blocks, context);
+  for (const table of markdownTables(blocks)) await emitTable(table, 1, context);
   return { unitCount: null, pagesToRecognise: [] };
 };
 
@@ -49,18 +54,22 @@ function emitLines(blocks: Block[], context: ExtractionContext): Promise<void> {
   );
 }
 
-function markdownBlocks(lines: string[]): Block[] {
+interface MarkdownBlock extends Block {
+  isCode?: boolean;
+}
+
+function markdownBlocks(lines: string[]): MarkdownBlock[] {
   let fence: string | undefined;
-  return lines.map((text, index) => {
+  return lines.map((text, index): MarkdownBlock => {
     const position = index + 1;
     const mark = /^ {0,3}(```+|~~~+)/.exec(text)?.[1];
     if (fence !== undefined) {
       if (mark?.startsWith(fence)) fence = undefined;
-      return { text, position };
+      return { text, position, isCode: true };
     }
     if (mark !== undefined) {
       fence = mark;
-      return { text, position };
+      return { text, position, isCode: true };
     }
     const heading = /^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$/.exec(text);
     if (heading?.[1] && heading[2]) {
@@ -73,4 +82,53 @@ function markdownBlocks(lines: string[]): Block[] {
     }
     return { text, position };
   });
+}
+
+/** The cells of a table row, without the marks for bold text and code. */
+const cellsOf = (line: string) =>
+  line
+    .trim()
+    .replace(/^\||(?<!\\)\|$/g, '')
+    .split(/(?<!\\)\|/)
+    .map((cell) =>
+      cell
+        .replaceAll('\\|', '|')
+        .replace(/\*\*|__|`/g, '')
+        .trim(),
+    );
+
+const isDivider = (line: string) => /^\s*\|?(?:\s*:?-+:?\s*\|)+(?:\s*:?-+:?\s*)?$/.test(line);
+
+/** Finds tables by the line of dashes below their column names. */
+function* markdownTables(blocks: MarkdownBlock[]): Generator<FoundTable> {
+  let headings: { text: string; level: number }[] = [];
+  let count = 0;
+  for (const [index, { text, position, headingLevel, isCode }] of blocks.entries()) {
+    if (headingLevel !== undefined) {
+      headings = headings.filter(({ level }) => level < headingLevel);
+      headings.push({ text: text.trim(), level: headingLevel });
+    }
+    const header = blocks[index - 1];
+    if (isCode || !header?.text.includes('|') || !isDivider(text)) continue;
+    const rows = [header];
+    for (const block of blocks.slice(index + 1)) {
+      if (!block.text.includes('|')) break;
+      rows.push(block);
+    }
+    const cells = rows.map((row) => cellsOf(row.text));
+    const decimalComma = usesDecimalComma(cells.flat());
+    count += 1;
+    yield {
+      name: headings.at(-1)?.text ?? `Table ${count}`,
+      location: {
+        kind: 'lines',
+        start: header.position,
+        end: rows.length > 1 ? position + rows.length - 1 : position,
+        headings: headings.map((heading) => heading.text),
+      },
+      confirmed: true,
+      grid: cells.map((row) => row.map((cell) => interpret(cell, decimalComma))),
+      sources: rows.map((row) => ({ sourceRow: row.position, excerpt: row.text.trim() })),
+    };
+  }
 }

@@ -50,6 +50,14 @@ const messages = {
     message: 'There is no text to summarise.',
     action: 'Wait until your documents are ready, or check that they contain text.',
   },
+  TABLE_UNCONFIRMED: {
+    message: 'This table was read from the layout of a page and nobody has checked it yet.',
+    action: 'Compare it with the document and confirm it first.',
+  },
+  NOT_ENOUGH_DATA: {
+    message: 'There are not enough values for this calculation.',
+    action: 'Choose other rows or columns.',
+  },
   DISK_FULL: {
     message: 'There is not enough free disk space.',
     action: 'Free some space, then process the document again.',
