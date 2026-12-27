@@ -7,6 +7,7 @@ import {
 import { describeLocation } from '../../shared/domain/source';
 import { findPassage } from '../../shared/domain/viewer';
 import type { Evidence } from './evidence';
+import { noAnswerMark } from './prompts';
 
 export interface CheckedAnswer {
   /** Markdown with the marks of `shared/domain/answer`. */
@@ -16,7 +17,16 @@ export interface CheckedAnswer {
 }
 
 /** One or more tags in a row, such as `[S1]`, `[S1, S3]` or `[S1] [S3]`. */
-const tags = /(?:[ \t]*\[\s*S\s*\d+(?:\s*[,;]\s*S?\s*\d+)*\s*\])+/gi;
+const tag = String.raw`\[\s*S\s*\d+(?:\s*[,;]\s*S?\s*\d+)*\s*\]`;
+const tags = new RegExp(String.raw`(?:[ \t]*${tag})+`, 'gi');
+/** Some models write the tags of a paragraph into the next line. */
+const tagsInNextLine = new RegExp(String.raw`\n+(?=(?:[ \t]*${tag})+[ \t.]*(?:\n|$))`, 'gi');
+/** The start of a tag such as `[Source 3]` or `[Source S3]`. */
+const longTag = /\[\s*sources?\s+S?(?=\d)/gi;
+/** A tag that starts a line, such as in "- **S1**: The rent is monthly". */
+const labelTag = /^([ \t]*(?:[-*+][ \t]+|\d+[.)][ \t]+)?)\**S(\d+)\**[ \t]*:\**/gim;
+/** A tag as a word, such as in "Sources S1 and S2 differ". */
+const namedTag = /(?<=\bsources?\s(?:\[?S\d+\]?(?:,|\sand|,\sand)?\s)*)S(\d+)\b/gi;
 /** The start of a tag at the end of a text that is still being written. */
 const unfinishedTag = /[ \t]*\[[^\]\n]{0,40}$/;
 const sentenceEnd = /(?<=[.!?])\s+(?=[\p{Lu}\d"“(*])/u;
@@ -43,16 +53,25 @@ export function checkAnswer(
     return [...new Set(found.filter((passage) => passage !== undefined))];
   };
 
+  /** The marks to add to a statement, for what the model did not support or left out. */
+  const marksFor = (sentence: string, sources: Evidence[]): string => {
+    const problem = findProblem(sentence, sources, evidence);
+    if (!problem) return '';
+    const found = sources.length === 0 ? findSources(sentence, evidence) : [];
+    const rest = found.length > 0 ? findProblem(sentence, found, evidence) : problem;
+    const marks = found.map((passage) => citationMark(numberOf(passage)));
+    return [...(rest ? [statementMark(rest)] : []), ...marks].map((mark) => ` ${mark}`).join('');
+  };
+
   /** Checks a text that has the same sources from its start to its end. */
-  const check = (text: string, sources: Evidence[]) =>
+  const check = (text: string, sources: Evidence[], fromBefore: Evidence[]) =>
     isComplete
       ? text
           .split(new RegExp(`(${sentenceEnd.source})`, sentenceEnd.flags))
-          .map((sentence) => {
-            const mark = findProblem(sentence, sources, evidence);
-            return mark
-              ? sentence.replace(/\s*$/, (space) => ` ${statementMark(mark)}${space}`)
-              : sentence;
+          .map((sentence, index) => {
+            const own = index === 0 ? [...fromBefore, ...sources] : sources;
+            const added = marksFor(sentence, own);
+            return added ? sentence.replace(/\s*$/, (space) => `${added}${space}`) : sentence;
           })
           .join('')
       : text;
@@ -64,31 +83,56 @@ export function checkAnswer(
     const prefix = /^\s*(?:(?:[-*+]|\d+[.)])\s+|>\s*)*/.exec(line)?.[0] ?? '';
     let converted = prefix;
     let position = prefix.length;
+    /** Sources in the middle of a sentence, which also support the rest of it. */
+    let open: Evidence[] = [];
     const statement = (end: number, sources: Evidence[]) => {
       const text = line.slice(position, end);
-      converted += isLabel || isTable ? text : check(text, sources);
+      converted += isLabel || isTable ? text : check(text, sources, open);
       position = end;
     };
     for (const match of line.matchAll(tags)) {
       const passages = passagesOf(match[0]);
+      const endsSentence = /[.!?]\s*$/.test(line.slice(position, match.index));
       statement(match.index, passages);
-      converted += passages.map((passage) => ` ${citationMark(numberOf(passage))}`).join('');
+      open = endsSentence ? [] : passages;
+      const marks = passages.map((passage) => citationMark(numberOf(passage))).join(' ');
+      converted += /\S$/.test(converted) && marks ? ` ${marks}` : marks;
       position = match.index + match[0].length;
     }
     statement(line.length, []);
     if (!isTable || isLabel || !isComplete) return converted;
     // The cells of a row belong together, so a source in one of them supports all of them.
-    const problem = findProblem(line.replace(tags, ''), all, evidence);
-    return problem ? converted.replace(/\s*\|?\s*$/, ` ${statementMark(problem)} |`) : converted;
+    const added = marksFor(line.replace(tags, ''), all);
+    return added ? converted.replace(/\s*\|?\s*$/, `${added} |`) : converted;
   };
 
   // Text that already looks like a mark comes from the model or from a document.
-  const plain = answer.replace(new RegExp(markPattern, 'g'), '');
-  const lines = (isComplete ? plain : plain.replace(unfinishedTag, '')).split('\n');
+  const plain = answer
+    .replace(new RegExp(markPattern, 'g'), '')
+    // A refusal after an answer says nothing.
+    .replace(new RegExp(String.raw`\s*\[?${noAnswerMark}\]?\.?`, 'g'), '');
+  const lines = (isComplete ? plain : plain.replace(unfinishedTag, ''))
+    .replace(/\[([^[\]\n]+)\](?!\()/g, (text, name: string) => tagsOf(name, evidence) || text)
+    .replace(longTag, '[S')
+    .replace(labelTag, '$1[S$2]')
+    .replace(namedTag, '[S$1]')
+    .replace(tagsInNextLine, ' ')
+    .split('\n');
   const converted = lines.map((line, index) =>
     convertLine(line, /^\s*\|[\s|:-]+$/.test(lines[index + 1] ?? '')),
   );
   return { text: converted.join('\n').trim(), cited };
+}
+
+/** The tags for the name or path of a document, which some models write instead of a tag. */
+function tagsOf(name: string, evidence: Evidence[]): string {
+  const wanted = simplify(name).trim();
+  return evidence
+    .filter(({ documentName, folderPath }) =>
+      [documentName, `${folderPath}/${documentName}`].some((path) => simplify(path) === wanted),
+    )
+    .map(({ tag }) => `[S${tag}]`)
+    .join(' ');
 }
 
 function findProblem(
@@ -99,20 +143,53 @@ function findProblem(
   const text = sentence.replace(/[*_`]/g, '').trim();
   const words = text.match(/[\p{L}\p{N}]+/gu) ?? [];
   if (words.length === 0) return undefined;
-  const supported = isSupported(text, sources.length > 0 ? sources : evidence);
+  const supported = isSupported(text, sources.length > 0 ? sources : evidence, evidence);
   if (!supported) return 'unconfirmed';
   // A short label or an introduction such as "The differences are:" states nothing.
   const isLabel = text.endsWith(':') || (words.length < 4 && !/\d/.test(text));
   return sources.length === 0 && !isLabel ? 'interpretation' : undefined;
 }
 
-/** Whether every number and quotation of a statement is in one of the passages. */
-function isSupported(statement: string, passages: Evidence[]): boolean {
-  const texts = passages.map(({ text, documentName, folderPath, location }) =>
-    simplify([text, documentName, folderPath, describeLocation(location)].join('\n')),
+/**
+ * Finds the sources of a statement for which the model gave none. This needs numbers that identify
+ * a passage, because each of them is in no other one.
+ */
+function findSources(statement: string, evidence: Evidence[]): Evidence[] {
+  const telling = numbersIn(simplify(statement)).filter(
+    (number) => /\d{3}|\./.test(number) && !isYear(number),
   );
+  const found = telling.map((number) =>
+    evidence.filter(({ text }) => numbersIn(simplify(text)).includes(number)),
+  );
+  if (found.some((passages) => passages.length !== 1)) return [];
+  return [...new Set(found.flat())];
+}
+
+/** Models like to add a currency to a plain number, which changes what it says. */
+const currencies = [
+  /€|(?<!\p{L})eur(?:os?)?(?!\p{L})/u,
+  /\$|(?<!\p{L})(?:usd|dollars?)(?!\p{L})/u,
+  /£|(?<!\p{L})(?:gbp|pounds?)(?!\p{L})/u,
+  /¥|(?<!\p{L})(?:jpy|yen|cny|yuan)(?!\p{L})/u,
+  /₹|(?<!\p{L})(?:inr|rs|rupees?)(?!\p{L})/u,
+];
+
+const isYear = (number: string) => /^(?:19|20)\d\d$/.test(number);
+
+/** Whether every number, currency and quotation of a statement is in one of its passages. */
+function isSupported(statement: string, passages: Evidence[], evidence: Evidence[]): boolean {
+  const texts = passages.map(toText);
   const known = new Set(texts.flatMap(numbersIn));
+  // A year often follows from another source, for example "more than in 2022".
+  for (const number of evidence.map(toText).flatMap(numbersIn)) {
+    if (isYear(number)) known.add(number);
+  }
   if (!numbersIn(simplify(statement)).every((number) => known.has(number))) return false;
+
+  const said = simplify(statement);
+  const isAdded = (currency: RegExp) =>
+    currency.test(said) && !texts.some((text) => currency.test(text));
+  if (currencies.some(isAdded)) return false;
 
   const quotations = [...statement.matchAll(/["“„«]([^"“”„«»]+)["”“»]/g)]
     .map(([, quotation = '']) => simplify(quotation).replace(/^[\s….]+|[\s….,;:!?]+$/g, ''))
@@ -121,6 +198,10 @@ function isSupported(statement: string, passages: Evidence[]): boolean {
     texts.some((text) => findPassage(text, quotation) !== undefined),
   );
 }
+
+/** What a passage says, with the information in its name and place. */
+const toText = ({ text, documentName, folderPath, location }: Evidence) =>
+  simplify([text, documentName, folderPath, describeLocation(location)].join('\n'));
 
 const simplify = (text: string) =>
   text

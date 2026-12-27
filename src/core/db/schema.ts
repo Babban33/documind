@@ -17,6 +17,7 @@ import {
   jobStatuses,
   type TableColumn,
 } from '../../shared/domain/documents';
+import { type AnswerNotes, type ChatScope, messageStatuses } from '../../shared/domain/chat';
 import type { ErrorCode } from '../../shared/errors';
 import { type ModelFacts, modelKinds } from '../../shared/domain/models';
 import type { SourceLocation, TextBox } from '../../shared/domain/location';
@@ -287,15 +288,10 @@ export const jobs = sqliteTable(
 
 // Conversations
 
-export interface SearchScope {
-  folderIds: number[];
-  documentIds: number[];
-}
-
 export const conversations = sqliteTable('conversations', {
   id: id(),
   title: text('title').notNull(),
-  scope: json<SearchScope>('scope').notNull(),
+  scope: json<ChatScope>('scope').notNull(),
   createdAt: createdAt(),
   updatedAt: createdAtNamed('updated_at'),
 });
@@ -309,8 +305,10 @@ export const messages = sqliteTable(
       .references(() => conversations.id, { onDelete: 'cascade' }),
     role: text('role', { enum: ['user', 'assistant'] }).notNull(),
     content: text('content').notNull(),
-    status: text('status', { enum: ['streaming', 'complete', 'stopped', 'failed'] }).notNull(),
-    errorCode: text('error_code'),
+    status: text('status', { enum: messageStatuses }).notNull(),
+    errorCode: text('error_code').$type<ErrorCode>(),
+    /** What a person should know about how the answer was made. */
+    notes: json<AnswerNotes>('notes'),
     /** Structured content such as charts and comparisons. */
     attachments: json<unknown[]>('attachments'),
     createdAt: createdAt(),

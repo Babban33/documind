@@ -8,7 +8,11 @@ import type { Evidence } from './evidence';
 const lowConfidence = 70;
 
 /** Stores the passages that an answer refers to, with their text and version. */
-export function saveCitations(db: Database, messageId: number, cited: Evidence[]): void {
+export function saveCitations(
+  db: Pick<Database, 'select' | 'insert'>,
+  messageId: number,
+  cited: Evidence[],
+): void {
   for (const [index, passage] of cited.entries()) {
     const { chunkId, documentId, documentName, folderPath, versionNumber, location, text } =
       passage;

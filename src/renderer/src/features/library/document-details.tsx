@@ -60,6 +60,15 @@ export function DocumentDetails({ documentId, actions, onClose }: DocumentDetail
                 Open
               </Button>
             )}
+            {document.versionNumber > 0 && (
+              <Button
+                onClick={() =>
+                  navigate({ area: 'chat', scope: { folders: [], documents: [document] } })
+                }
+              >
+                Ask about it
+              </Button>
+            )}
             <Button onClick={() => actions.reprocess([document.id])}>Process again</Button>
             <Button
               variant="danger"

@@ -1,3 +1,4 @@
+import type { AnswerStep } from '../../shared/domain/chat';
 import type { DocumentFilter } from '../../shared/domain/library';
 import type { MeaningSearch, SearchResult } from '../../shared/domain/search';
 import type { Settings } from '../../shared/domain/settings';
@@ -15,9 +16,6 @@ import {
   quoteSource,
   understandingRequest,
 } from './prompts';
-
-/** What is happening while a person waits for an answer. */
-export type AnswerStep = 'understanding' | 'searching' | 'loading' | 'reading' | 'writing';
 
 export interface Question {
   text: string;
@@ -231,7 +229,7 @@ function shorten(result: SearchResult): SearchResult {
 
 /** Whether a text is a refusal, or too short to tell. */
 function couldBeRefusal(text: string): boolean {
-  const start = text.replace(/^[\s"'*`]+/, '');
+  const start = text.replace(/^[\s"'*`[]+/, '');
   return noAnswerMark.startsWith(start) || start.startsWith(noAnswerMark);
 }
 
