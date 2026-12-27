@@ -52,7 +52,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci --no-audit --no-fund
+      # Dependencies ship prebuilt binaries, so none of their install scripts are needed. Run only ours.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run postinstall
       - run: npm test
       - run: npm run build
       - run: npm run pack:engine
