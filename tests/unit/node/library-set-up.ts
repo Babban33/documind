@@ -5,13 +5,25 @@ import { ContentStore } from '../../../src/core/db/content-store';
 import { openDatabase } from '../../../src/core/db/database';
 import { jobs } from '../../../src/core/db/schema';
 import { JobQueue } from '../../../src/core/jobs/queue';
+import {
+  Extraction,
+  type ExtractionOptions,
+  type ParserPool,
+} from '../../../src/core/library/extraction';
 import { FolderScanner } from '../../../src/core/library/folder-scanner';
 import { Importer } from '../../../src/core/library/importer';
 import { Library } from '../../../src/core/library/library';
 import { temporaryFolder } from './temporary-folder';
 
+interface SetUpOptions {
+  /** Without parsers, documents wait after they are stored. */
+  parsers?: ParserPool;
+  silenceLimitMs?: number;
+  cancelLimitMs?: number;
+}
+
 /** A library with a real database and content store, and a folder for the user's files. */
-export async function setUpLibrary() {
+export async function setUpLibrary({ parsers, ...limits }: SetUpOptions = {}) {
   const folder = temporaryFolder();
   const source = join(folder, 'source');
   await mkdir(source);
@@ -24,11 +36,15 @@ export async function setUpLibrary() {
   const library = new Library(db, store);
   const importer = new Importer({ db, store, queue: () => queue });
   const scanner = new FolderScanner({ db, importer, ownFolder: join(source, 'own-data') });
+  const extracted = vi.fn<ExtractionOptions['onExtracted']>();
+  const extraction =
+    parsers && new Extraction({ db, store, parsers, onExtracted: extracted, ...limits });
   const queue: JobQueue = new JobQueue({
     db,
     handlers: {
       scan: scanner.job,
       import: importer.importJob,
+      ...(extraction ? { extract: extraction.job } : {}),
       cleanup: { lane: 'files', run: () => library.removeUnusedContent() },
     },
     laneLimit: () => 1,
@@ -50,7 +66,9 @@ export async function setUpLibrary() {
           .select()
           .from(jobs)
           .all()
-          .filter(({ kind, status }) => kind !== 'extract' && /queued|running/.test(status));
+          .filter(
+            ({ kind, status }) => (parsers || kind !== 'extract') && /queued|running/.test(status),
+          );
         expect(active).toEqual([]);
       },
       { timeout: 20_000 },
@@ -69,5 +87,18 @@ export async function setUpLibrary() {
   const documents = () => library.documents({}, 0, 100).items;
   const issues = () =>
     library.issues().map(({ name, error, relatedName }) => [name, error.code, relatedName]);
-  return { db, source, store, library, importer, queue, settled, write, add, documents, issues };
+  return {
+    db,
+    source,
+    store,
+    library,
+    importer,
+    queue,
+    settled,
+    write,
+    add,
+    documents,
+    issues,
+    extracted,
+  };
 }

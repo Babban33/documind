@@ -28,6 +28,18 @@ const messages = {
     message: 'The file is protected with a password.',
     action: 'Save a copy without a password and add that copy.',
   },
+  FILE_DAMAGED: {
+    message: 'The file is damaged and could not be read.',
+    action: 'Open it in its own application, save a new copy and add that copy.',
+  },
+  TOO_MANY_PAGES: {
+    message: 'The document has more than 5,000 pages.',
+    action: 'Split it into smaller files.',
+  },
+  TIMED_OUT: {
+    message: 'Reading the file took too long and was stopped.',
+    action: 'Process the document again. If it fails again, split it into smaller files.',
+  },
   DUPLICATE: { message: 'The same content is already in your library.' },
   ALREADY_IMPORTED: { message: 'This file is already in your library and has not changed.' },
   LINK_OUTSIDE: {

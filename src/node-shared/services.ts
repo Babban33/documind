@@ -1,3 +1,5 @@
+import type { DocumentType } from '../shared/domain/documents';
+import type { ExtractionPart, ExtractionResult } from '../shared/domain/extraction';
 import type { ImportResult } from '../shared/domain/library';
 import type { Settings } from '../shared/domain/settings';
 import type { AppEvents, EventName, Method, Output, ParsedInput } from '../shared/ipc/contract';
@@ -34,6 +36,14 @@ export type HostService = {
 /** What every worker process answers. */
 export type WorkerService = {
   isNetworkBlocked: { input: null; output: boolean };
+};
+
+export type ParserService = WorkerService & {
+  extract: {
+    input: { path: string; type: DocumentType };
+    output: ExtractionResult;
+    event: ExtractionPart;
+  };
 };
 
 /** Sent with a message port when two processes are connected. */

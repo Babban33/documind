@@ -9,11 +9,11 @@ export interface RpcPort {
   close(): void;
 }
 
-export interface CallContext {
+export interface CallContext<Event = unknown> {
   /** Aborted when the caller cancels or disconnects. */
   signal: AbortSignal;
   /** Sends an intermediate result to the caller. */
-  emit: (payload: unknown) => void;
+  emit: (payload: Event) => void;
 }
 
 /** Maps each method name to its input and output. */
@@ -22,7 +22,7 @@ export type Service = Record<string, { input: unknown; output: unknown; event?: 
 export type ServiceHandlers<S extends Service> = {
   [M in keyof S]: (
     input: S[M]['input'],
-    context: CallContext,
+    context: CallContext<S[M]['event']>,
   ) => S[M]['output'] | Promise<S[M]['output']>;
 };
 

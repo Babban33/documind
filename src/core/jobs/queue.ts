@@ -5,7 +5,7 @@ import { isCancellation } from '../../node-shared/rpc';
 import type { Database } from '../db/database';
 import { jobs } from '../db/schema';
 
-const maximumAttempts = 3;
+export const maximumAttempts = 3;
 const finishedJobsToKeep = 500;
 const progressIntervalMs = 250;
 const temporaryErrors = new Set<ErrorCode>(['UNAVAILABLE', 'INTERNAL']);
