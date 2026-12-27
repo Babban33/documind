@@ -12,6 +12,24 @@ export const formatNumber = (value: number) => number.format(value);
 export const formatAxisNumber = (value: number) =>
   Math.abs(value) >= 10_000 ? compactNumber.format(value) : number.format(value);
 
+const sizeUnits = ['byte', 'kilobyte', 'megabyte', 'gigabyte'];
+
+export function formatSize(bytes: number): string {
+  const power = Math.min(sizeUnits.length - 1, Math.floor(Math.log10(Math.max(1, bytes)) / 3));
+  return new Intl.NumberFormat(undefined, {
+    style: 'unit',
+    unit: sizeUnits[power] ?? 'byte',
+    unitDisplay: power === 0 ? 'long' : 'short',
+    maximumFractionDigits: power < 2 ? 0 : 1,
+  }).format(bytes / 1000 ** power);
+}
+
+const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+const dateAndTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+export const formatDate = (time: number) => date.format(time);
+export const formatDateAndTime = (time: number) => dateAndTime.format(time);
+
 export function formatCell(value: CellValue | undefined): string {
   if (value === null || value === undefined) return '';
   if (typeof value === 'number') return formatNumber(value);

@@ -3,7 +3,9 @@ import { basename, dirname } from 'node:path';
 import type { DocumentStatus } from '../../shared/domain/documents';
 import type {
   Activity,
+  DocumentDetails,
   DocumentFilter,
+  DocumentItem,
   DocumentPage,
   FolderItem,
   ImportIssue,
@@ -11,7 +13,15 @@ import type {
 import { AppError, describeError, isErrorCode } from '../../shared/errors';
 import type { Database } from '../db/database';
 import type { ContentStore } from '../db/content-store';
-import { blobs, documents, documentVersions, folders, importIssues, jobs } from '../db/schema';
+import {
+  blobs,
+  dataTables,
+  documents,
+  documentVersions,
+  folders,
+  importIssues,
+  jobs,
+} from '../db/schema';
 
 const endedEarly: DocumentStatus[] = ['failed', 'cancelled'];
 const issuesToShow = 500;
@@ -22,6 +32,19 @@ export const folderWithDescendants = (folderId: number) => sql`(
     SELECT ${folderId}
     UNION SELECT folders.id FROM folders JOIN inside ON folders.parent_id = inside.id
   ) SELECT id FROM inside)`;
+
+function matches({ folderId, name, types, status }: DocumentFilter): SQL | undefined {
+  return and(
+    folderId === undefined
+      ? undefined
+      : sql`${documents.folderId} IN ${folderWithDescendants(folderId)}`,
+    name ? sql`instr(lower(${documents.name}), lower(${name})) > 0` : undefined,
+    types?.length ? inArray(documents.type, types) : undefined,
+    status === 'ready' ? eq(documents.status, 'ready') : undefined,
+    status === 'failed' ? inArray(documents.status, endedEarly) : undefined,
+    status === 'processing' ? notInArray(documents.status, ['ready', ...endedEarly]) : undefined,
+  );
+}
 
 /** Reads the library and removes things from it. */
 export class Library {
@@ -92,21 +115,55 @@ export class Library {
   }
 
   documents(filter: DocumentFilter, offset: number, limit: number): DocumentPage {
-    const conditions: (SQL | undefined)[] = [
-      filter.folderId === undefined
-        ? undefined
-        : sql`${documents.folderId} IN ${folderWithDescendants(filter.folderId)}`,
-      filter.name ? sql`instr(lower(${documents.name}), lower(${filter.name})) > 0` : undefined,
-      filter.types?.length ? inArray(documents.type, filter.types) : undefined,
-      filter.status === 'ready' ? eq(documents.status, 'ready') : undefined,
-      filter.status === 'failed' ? inArray(documents.status, endedEarly) : undefined,
-      filter.status === 'processing'
-        ? notInArray(documents.status, ['ready', ...endedEarly])
-        : undefined,
-    ];
-    const where = and(...conditions);
-    const total = this.#db.select({ total: count() }).from(documents).where(where).get()?.total;
-    const rows = this.#db
+    const where = matches(filter);
+    const total =
+      this.#db.select({ total: count() }).from(documents).where(where).get()?.total ?? 0;
+    const rows = this.#selectDocuments()
+      .where(where)
+      .orderBy(sql`${documents.name} COLLATE NOCASE`, documents.id)
+      .limit(limit)
+      .offset(offset)
+      .all();
+    const paths = this.folderPaths();
+    return { total, items: rows.map((row) => toItem(row, paths)) };
+  }
+
+  documentIds(filter: DocumentFilter): number[] {
+    return this.#db
+      .select({ id: documents.id })
+      .from(documents)
+      .where(matches(filter))
+      .all()
+      .map(({ id }) => id);
+  }
+
+  document(documentId: number): DocumentDetails {
+    const row = this.#selectDocuments().where(eq(documents.id, documentId)).get();
+    if (!row) throw new AppError('NOT_FOUND');
+    const version = this.#db
+      .select()
+      .from(documentVersions)
+      .where(eq(documentVersions.documentId, documentId))
+      .orderBy(desc(documentVersions.number))
+      .get();
+    return {
+      ...toItem(row, this.folderPaths()),
+      sourcePath: row.document.sourcePath,
+      unitCount: version?.unitCount ?? null,
+      characterCount: version?.characterCount ?? null,
+      ocrConfidence: version?.ocrConfidence ?? null,
+      tableCount: version
+        ? (this.#db
+            .select({ total: count() })
+            .from(dataTables)
+            .where(eq(dataTables.versionId, version.id))
+            .get()?.total ?? 0)
+        : 0,
+    };
+  }
+
+  #selectDocuments() {
+    return this.#db
       .select({
         document: documents,
         versionNumber: sql<number>`coalesce((
@@ -114,44 +171,12 @@ export class Library {
           WHERE document_versions.document_id = documents.id), 0)`,
       })
       .from(documents)
-      .where(where)
-      .orderBy(sql`${documents.name} COLLATE NOCASE`, documents.id)
-      .limit(limit)
-      .offset(offset)
-      .all();
-
-    const paths = this.folderPaths();
-    return {
-      total: total ?? 0,
-      items: rows.map(({ document, versionNumber }) => ({
-        id: document.id,
-        name: document.name,
-        type: document.type,
-        folderId: document.folderId,
-        folderPath: document.folderId === null ? '' : (paths.get(document.folderId) ?? ''),
-        status: document.status,
-        error: isErrorCode(document.errorCode) ? describeError(document.errorCode) : null,
-        size: document.sourceSize,
-        modifiedAt: document.sourceModifiedAt,
-        addedAt: document.createdAt.getTime(),
-        versionNumber,
-        sourceMissing: document.sourceMissing,
-      })),
-    };
+      .$dynamic();
   }
 
   /** Deletes documents with their text, search data and versions. */
   remove(documentIds: number[]): void {
     this.#db.delete(documents).where(inArray(documents.id, documentIds)).run();
-  }
-
-  documentsInFolder(folderId: number): number[] {
-    return this.#db
-      .select({ id: documents.id })
-      .from(documents)
-      .where(sql`${documents.folderId} IN ${folderWithDescendants(folderId)}`)
-      .all()
-      .map(({ id }) => id);
   }
 
   removeFolder(folderId: number): void {
@@ -223,6 +248,27 @@ export class Library {
     const [issues] = this.#db.select({ total: count() }).from(importIssues).all();
     return { running, waiting: waiting?.total ?? 0, issues: issues?.total ?? 0 };
   }
+}
+
+function toItem(
+  { document, versionNumber }: { document: typeof documents.$inferSelect; versionNumber: number },
+  folderPaths: Map<number, string>,
+): DocumentItem {
+  const { folderId, errorCode } = document;
+  return {
+    id: document.id,
+    name: document.name,
+    type: document.type,
+    folderId,
+    folderPath: folderId === null ? '' : (folderPaths.get(folderId) ?? ''),
+    status: document.status,
+    error: isErrorCode(errorCode) ? describeError(errorCode) : null,
+    size: document.sourceSize,
+    modifiedAt: document.sourceModifiedAt,
+    addedAt: document.createdAt.getTime(),
+    versionNumber,
+    sourceMissing: document.sourceMissing,
+  };
 }
 
 /** Documents that hold this content now, other than the given one. */

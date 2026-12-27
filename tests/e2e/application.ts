@@ -11,24 +11,39 @@ import {
 } from '@playwright/test';
 
 interface Fixtures {
+  /** The folder that holds everything the application stores. */
+  userData: string;
   app: ElectronApplication;
   window: Page;
   /** A real local server that counts the connections it receives. */
   server: { url: string; port: number; connections: () => number };
 }
 
+export const launch = (userData: string) =>
+  electron.launch({
+    args: ['.', `--user-data-dir=${userData}`],
+    // Playwright otherwise replaces the theme that the application sets.
+    colorScheme: null,
+  });
+
+/** Answers the system's file dialog, which a test cannot click. */
+export const choose = (app: ElectronApplication, filePaths: string[]) =>
+  app.evaluate(({ dialog }, paths) => {
+    dialog.showOpenDialog = () =>
+      Promise.resolve({ canceled: paths.length === 0, filePaths: paths });
+  }, filePaths);
+
 export const test = base.extend<Fixtures>({
   // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured argument
-  app: async ({}, use) => {
+  userData: async ({}, use) => {
     const userData = await mkdtemp(join(tmpdir(), 'documind-e2e-'));
-    const app = await electron.launch({
-      args: ['.', `--user-data-dir=${userData}`],
-      // Playwright otherwise replaces the theme that the application sets.
-      colorScheme: null,
-    });
+    await use(userData);
+    await rm(userData, { recursive: true, force: true, maxRetries: 5 });
+  },
+  app: async ({ userData }, use) => {
+    const app = await launch(userData);
     await use(app);
     await app.close();
-    await rm(userData, { recursive: true, force: true, maxRetries: 5 });
   },
   window: async ({ app }, use) => use(await app.firstWindow()),
   // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured argument

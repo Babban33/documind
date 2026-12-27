@@ -29,6 +29,16 @@ export interface DocumentItem {
   sourceMissing: boolean;
 }
 
+export interface DocumentDetails extends DocumentItem {
+  sourcePath: string;
+  /** Pages or sheets, if the type has them. */
+  unitCount: number | null;
+  characterCount: number | null;
+  /** Average certainty of text recognition from 0 to 100, if it was used. */
+  ocrConfidence: number | null;
+  tableCount: number;
+}
+
 /** Groups of statuses that make sense to a person. */
 export const statusFilters = ['ready', 'processing', 'failed'] as const;
 

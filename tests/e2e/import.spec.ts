@@ -1,11 +1,10 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ElectronApplication } from '@playwright/test';
 import { buildPdf } from '../unit/node/pdf-builder';
 import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
-import { expect, test as base } from './application';
+import { choose, expect, test as base } from './application';
 
 const test = base.extend<{ files: string }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured argument
@@ -39,13 +38,6 @@ const test = base.extend<{ files: string }>({
     await rm(folder, { recursive: true, force: true, maxRetries: 5 });
   },
 });
-
-/** Answers the system's file dialog, which a test cannot click. */
-const choose = (app: ElectronApplication, filePaths: string[]) =>
-  app.evaluate(({ dialog }, paths) => {
-    dialog.showOpenDialog = () =>
-      Promise.resolve({ canceled: paths.length === 0, filePaths: paths });
-  }, filePaths);
 
 test('adds chosen files, explains problems and removes a document', async ({
   app,

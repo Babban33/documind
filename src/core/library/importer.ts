@@ -96,16 +96,19 @@ export class Importer {
 
   /** Processes documents again from the start, using the stored copy when there is one. */
   reprocess(documentIds: number[]): void {
-    for (const id of documentIds) {
-      const version = this.#latestVersion(id);
-      this.#db
-        .update(documents)
-        .set({ status: version ? 'imported' : 'selected', errorCode: null })
-        .where(eq(documents.id, id))
-        .run();
-      if (version) this.#queueExtraction(id, version.id);
-      else this.#queueImport(id);
-    }
+    this.#db.transaction((tx) => {
+      for (const id of documentIds) {
+        const version = this.#latestVersion(id);
+        const { changes } = tx
+          .update(documents)
+          .set({ status: version ? 'imported' : 'selected', errorCode: null })
+          .where(eq(documents.id, id))
+          .run();
+        if (changes === 0) continue;
+        if (version) this.#queueExtraction(id, version.id);
+        else this.#queueImport(id);
+      }
+    });
   }
 
   report(path: string, code: ErrorCode, relatedName: string | null = null): void {
