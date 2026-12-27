@@ -7,6 +7,14 @@ const messages = {
     message: 'A background service is restarting.',
     action: 'Try again in a few seconds.',
   },
+  DATABASE_NEWER: {
+    message: 'Your library was created by a newer version of DocuMind.',
+    action: 'Install the latest version.',
+  },
+  DATABASE_FAILED: {
+    message: 'Your library could not be opened. Its files were not changed.',
+    action: 'Restart DocuMind. If it still fails, restore a backup.',
+  },
   INTERNAL: {
     message: 'Something went wrong.',
     action: 'Try again. If it keeps happening, restart DocuMind.',

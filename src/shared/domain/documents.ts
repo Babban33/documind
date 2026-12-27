@@ -1,0 +1,34 @@
+export const documentTypes = [
+  'pdf',
+  'docx',
+  'xlsx',
+  'xls',
+  'csv',
+  'txt',
+  'markdown',
+  'image',
+] as const;
+export type DocumentType = (typeof documentTypes)[number];
+
+/** Processing stages in order, followed by the states that end processing early. */
+export const documentStatuses = [
+  'imported',
+  'extracted',
+  'chunked',
+  'embedded',
+  'ready',
+  'failed',
+  'cancelled',
+] as const;
+export type DocumentStatus = (typeof documentStatuses)[number];
+
+export const jobStatuses = ['queued', 'running', 'done', 'failed', 'cancelled'] as const;
+export type JobStatus = (typeof jobStatuses)[number];
+
+export type CellValue = string | number | boolean | null;
+export const columnTypes = ['number', 'date', 'boolean', 'text'] as const;
+
+export interface TableColumn {
+  name: string;
+  type: (typeof columnTypes)[number];
+}
