@@ -22,6 +22,7 @@ npm run dev
 | `npm start`         | Run the production build                                   |
 | `npm run lint`      | Check code style and process boundaries                    |
 | `npm run typecheck` | Check types                                                |
+| `npm run licenses`  | Check dependency licences                                  |
 | `npm test`          | Run unit tests                                             |
 | `npm run test:e2e`  | Run end-to-end tests against the production build in `out` |
 
