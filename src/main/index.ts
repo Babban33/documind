@@ -1,6 +1,16 @@
 import { join } from 'node:path';
 import { APP_NAME } from '@shared/app-info';
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, Menu, session } from 'electron';
+import { blockNetworkAccess } from '../node-shared/network-guard';
+import { APP_URL, registerAppScheme, serveApp } from './security/app-protocol';
+import { disableBackgroundTraffic, restrictNavigation, restrictSession } from './security/policy';
+
+const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
+
+/** Logs the kind of request only. An address could reveal what the user is working on. */
+function reportBlocked(kind: string): void {
+  console.warn(`Blocked a network request (${kind})`);
+}
 
 function createMainWindow(): void {
   const window = new BrowserWindow({
@@ -21,27 +31,33 @@ function createMainWindow(): void {
   });
 
   window.once('ready-to-show', () => window.show());
-
-  const devServerUrl = process.env['ELECTRON_RENDERER_URL'];
-  const loading =
-    !app.isPackaged && devServerUrl
-      ? window.loadURL(devServerUrl)
-      : window.loadFile(join(import.meta.dirname, '../renderer/index.html'));
-
-  loading.catch((error: unknown) => {
+  window.loadURL(devServerUrl ?? APP_URL).catch((error: unknown) => {
     console.error('The main window failed to load', error);
     app.exit(1);
   });
 }
 
+function start(): void {
+  // The default menu contains links to websites. Keep it only for its developer tools.
+  if (!devServerUrl) Menu.setApplicationMenu(null);
+  restrictSession(session.defaultSession, reportBlocked, devServerUrl);
+  serveApp(session.defaultSession, join(import.meta.dirname, '../renderer'));
+  createMainWindow();
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  blockNetworkAccess(reportBlocked);
+  disableBackgroundTraffic(devServerUrl);
+  registerAppScheme();
+  restrictNavigation();
+
   app.on('second-instance', () => {
     const [window] = BrowserWindow.getAllWindows();
     if (window?.isMinimized()) window.restore();
     window?.focus();
   });
   app.on('window-all-closed', () => app.quit());
-  void app.whenReady().then(createMainWindow);
+  void app.whenReady().then(start);
 }

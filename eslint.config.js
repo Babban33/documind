@@ -6,7 +6,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 const processes = ['main', 'preload', 'renderer', 'core', 'parser', 'ai'];
-const nodeOnly = ['electron', 'electron/*', 'node:*'];
+const nodeOnly = ['electron', 'electron/*', 'node:*', '**/node-shared/**'];
 
 /** Each process may import its own code and `shared`, never another process. */
 const boundary = (name, extraPatterns = []) => ({
