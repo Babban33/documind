@@ -15,19 +15,21 @@ npm run dev
 
 `npm install` also downloads the Electron runtime. No environment file or API key is needed.
 
-| Command                | Purpose                                                    |
-| ---------------------- | ---------------------------------------------------------- |
-| `npm run dev`          | Start the application with live reload                     |
-| `npm run build`        | Create a production build in `out/`                        |
-| `npm start`            | Run the production build                                   |
-| `npm run lint`         | Check code style and process boundaries                    |
-| `npm run typecheck`    | Check types                                                |
-| `npm run licenses`     | Check dependency licences                                  |
-| `npm test`             | Run unit tests                                             |
-| `npm run test:e2e`     | Run end-to-end tests against the production build in `out` |
-| `npm run pack:engine`  | Package the engine test application                        |
-| `npm run test:engine`  | Test the inference engine, unpackaged and packaged         |
-| `npm run models:fetch` | Download the models used by local tests (4.6 GB)           |
+| Command                 | Purpose                                                    |
+| ----------------------- | ---------------------------------------------------------- |
+| `npm run dev`           | Start the application with live reload                     |
+| `npm run build`         | Create a production build in `out/`                        |
+| `npm start`             | Run the production build                                   |
+| `npm run lint`          | Check code style and process boundaries                    |
+| `npm run typecheck`     | Check types                                                |
+| `npm run licenses`      | Check dependency licences                                  |
+| `npm test`              | Run unit tests                                             |
+| `npm run test:e2e`      | Run end-to-end tests against the production build in `out` |
+| `npm run pack:engine`   | Package the engine test application                        |
+| `npm run test:engine`   | Test the inference engine, unpackaged and packaged         |
+| `npm run bench:vectors` | Measure vector search speed                                |
+| `npm run bench:models`  | Measure the speed and memory use of local models           |
+| `npm run models:fetch`  | Download the models used by local tests (4.6 GB)           |
 
 Engine tests that need a model are skipped when it is missing from `models/`. DocuMind itself never downloads models.
 

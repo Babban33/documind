@@ -23,12 +23,16 @@
     "test:e2e": "playwright test",
     "test:engine": "node scripts/run-vitest.js run --project engine",
     "pack:engine": "electron-builder --dir --config tests/engine/electron-builder.yml --publish never",
+    "bench:vectors": "node benchmarks/vector-search.js",
+    "bench:models": "node benchmarks/models.js",
     "models:fetch": "node scripts/fetch-test-models.js"
   },
   "dependencies": {
+    "better-sqlite3": "13.2.0",
     "node-llama-cpp": "3.22.5",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "sqlite-vec": "0.1.9"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
