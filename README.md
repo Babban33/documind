@@ -45,4 +45,6 @@ Engine tests that need a model are skipped when it is missing from `models/`. Do
 | `src/ai`       | Local model inference                                     |
 | `src/shared`   | Types and contracts used by more than one process         |
 
+`src/node-shared` holds code for every process except the interface.
+
 Processes exchange typed messages. ESLint rejects imports from one process folder into another.
