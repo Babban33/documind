@@ -37,6 +37,8 @@ const goodWordCount = 3;
 /** The engine reads best when letters are about 30 pixels high. */
 const smallestSide = 1800;
 const largestSide = 4200;
+/** Gives a normal page 300 dots per inch, which the engine needs. */
+export const pageWidth = 2550;
 const smallAngle = 0.005;
 
 let engine: { languages: string; module: TesseractModule; api: TesseractApi } | undefined;
