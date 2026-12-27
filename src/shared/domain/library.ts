@@ -49,6 +49,10 @@ export const documentFilterSchema = z
     name: z.string().max(200).optional(),
     types: z.array(z.enum(documentTypes)).optional(),
     status: z.enum(statusFilters).optional(),
+    /** When the file was last changed, in milliseconds since 1970. Both ends are included. */
+    modifiedFrom: z.number().optional(),
+    modifiedTo: z.number().optional(),
+    documentIds: z.array(z.number().int()).max(1000).optional(),
   })
   .strict();
 export type DocumentFilter = z.infer<typeof documentFilterSchema>;
