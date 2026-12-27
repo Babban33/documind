@@ -8,7 +8,7 @@ import type {
   FolderItem,
   ImportIssue,
 } from '../../shared/domain/library';
-import { describeError, isErrorCode } from '../../shared/errors';
+import { AppError, describeError, isErrorCode } from '../../shared/errors';
 import type { Database } from '../db/database';
 import type { ContentStore } from '../db/content-store';
 import { blobs, documents, documentVersions, folders, importIssues, jobs } from '../db/schema';
@@ -33,7 +33,34 @@ export class Library {
     this.#store = store;
   }
 
+  /** All folders, each with the number of documents in it and in the folders inside it. */
   folders(): FolderItem[] {
+    const counts = this.#db
+      .select({
+        folderId: documents.folderId,
+        total: count(),
+        failed: sql<number>`sum(${documents.status} IN ('failed', 'cancelled'))`,
+        ready: sql<number>`sum(${documents.status} = 'ready')`,
+      })
+      .from(documents)
+      .groupBy(documents.folderId)
+      .all();
+    const items = new Map(
+      this.#folders().map((folder) => [folder.id, { ...folder, total: 0, failed: 0, ready: 0 }]),
+    );
+    for (const { folderId, total, failed, ready } of counts) {
+      let folder = folderId === null ? undefined : items.get(folderId);
+      while (folder) {
+        folder.total += total;
+        folder.failed += failed;
+        folder.ready += ready;
+        folder = folder.parentId === null ? undefined : items.get(folder.parentId);
+      }
+    }
+    return [...items.values()];
+  }
+
+  #folders() {
     return this.#db
       .select({ id: folders.id, parentId: folders.parentId, name: folders.name })
       .from(folders)
@@ -41,11 +68,18 @@ export class Library {
       .all();
   }
 
+  sourcePathOf(folderId: number): string {
+    const folder = this.#db.select().from(folders).where(eq(folders.id, folderId)).get();
+    if (!folder) throw new AppError('NOT_FOUND');
+    return folder.sourcePath;
+  }
+
   /** Maps each folder to its full path. */
   folderPaths(): Map<number, string> {
-    const items = new Map(this.folders().map((folder) => [folder.id, folder]));
+    const items = new Map(this.#folders().map((folder) => [folder.id, folder]));
     const paths = new Map<number, string>();
-    const pathOf = ({ id, parentId, name }: FolderItem): string => {
+    type Folder = Pick<FolderItem, 'id' | 'parentId' | 'name'>;
+    const pathOf = ({ id, parentId, name }: Folder): string => {
       const known = paths.get(id);
       if (known !== undefined) return known;
       const parent = parentId === null ? undefined : items.get(parentId);

@@ -121,7 +121,7 @@ test('continues interrupted work after a restart without repeating finished work
   first.add({ kind: 'work', key: 'b' });
   finish('a');
   await vi.waitFor(() => expect(started).toEqual(['a', 'b']));
-  first.stop();
+  await first.stop();
   await vi.waitFor(() => expect(all()[1]).toMatchObject({ status: 'queued', attempts: 0 }));
 
   const second = create();

@@ -42,9 +42,15 @@ export class Importer {
     for (const chosen of paths) {
       try {
         const path = await realpath(chosen);
+        const details = await stat(path);
+        if (details.isDirectory()) {
+          this.#queue().add({ kind: 'scan', key: `scan:${path}`, payload: { path }, priority: 1 });
+          result.folders += 1;
+          continue;
+        }
         const type = typeFromName(path);
         if (!type) throw new AppError('UNSUPPORTED_TYPE');
-        const { size, mtimeMs } = await stat(path);
+        const { size, mtimeMs } = details;
         if (!this.addFile({ path, type, size, modifiedAt: mtimeMs }, null)) {
           throw new AppError('ALREADY_IMPORTED');
         }

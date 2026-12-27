@@ -6,6 +6,10 @@ export interface FolderItem {
   id: number;
   parentId: number | null;
   name: string;
+  /** Documents in this folder and the folders inside it. */
+  total: number;
+  ready: number;
+  failed: number;
 }
 
 export interface DocumentItem {

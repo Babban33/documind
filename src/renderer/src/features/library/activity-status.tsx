@@ -6,7 +6,9 @@ import { request } from '../../lib/api';
 import { useActivity, useLibraryAction } from './library-queries';
 
 const stages: Record<string, string> = {
+  scan: 'Looking for documents in',
   import: 'Copying',
+  extract: 'Reading',
   cleanup: 'Tidying up',
 };
 

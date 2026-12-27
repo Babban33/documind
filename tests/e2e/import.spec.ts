@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ElectronApplication } from '@playwright/test';
+import { buildPdf } from '../unit/node/pdf-builder';
 import { expect, test as base } from './application';
 
 const test = base.extend<{ files: string }>({
@@ -55,6 +56,36 @@ test('adds chosen files, explains problems and removes a document', async ({
   await window.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
   await expect(documents.getByText('notes.txt')).toBeHidden();
   await expect(documents.getByText('plan.md')).toBeVisible();
+});
+
+test('reads PDF files in the parser process and explains damaged ones', async ({
+  app,
+  window,
+  files,
+}) => {
+  const texts = [{ x: 50, y: 700, text: 'Text inside a real PDF file' }];
+  await writeFile(join(files, 'report.pdf'), buildPdf([{ texts }]));
+  await writeFile(join(files, 'secret.pdf'), buildPdf([{ texts }], { encrypted: true }));
+  await writeFile(join(files, 'broken.pdf'), '%PDF-1.7 nothing else');
+  await window.getByRole('button', { name: 'Library' }).click();
+  await choose(
+    app,
+    ['report.pdf', 'secret.pdf', 'broken.pdf'].map((name) => join(files, name)),
+  );
+  await window.getByRole('button', { name: 'Add files' }).click();
+  const row = (name: string) => window.getByRole('row').filter({ hasText: name });
+  await expect(row('report.pdf')).toContainText('Text read');
+  await expect(row('secret.pdf')).toContainText('The file is protected with a password.');
+  await expect(row('broken.pdf')).toContainText('The file is damaged and could not be read.');
+});
+
+test('adds a folder with everything inside it', async ({ app, window, files }) => {
+  await window.getByRole('button', { name: 'Library' }).click();
+  await choose(app, [files]);
+  await window.getByRole('button', { name: 'Add folder' }).click();
+  const documents = window.getByRole('table', { name: 'Documents' });
+  await expect(documents.getByText('sales.csv')).toBeVisible();
+  await expect(window.getByText('2 files were not added.')).toBeVisible();
 });
 
 test('adds dropped files', async ({ window, files }) => {

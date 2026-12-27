@@ -7,6 +7,8 @@ import { startBackgroundProcess } from '../node-shared/worker-process';
 import { openDatabase } from './db/database';
 import { ContentStore } from './db/content-store';
 import { JobQueue } from './jobs/queue';
+import { Extraction } from './library/extraction';
+import { FolderScanner } from './library/folder-scanner';
 import { Importer } from './library/importer';
 import { Library } from './library/library';
 import { SettingsStore } from './settings';
@@ -32,6 +34,15 @@ const store = new ContentStore(join(config.dataFolder, 'originals'));
 const library = new Library(db, store);
 const importer = new Importer({ db, store, queue: () => queue });
 
+const scanner = new FolderScanner({ db, importer, ownFolder: config.dataFolder });
+
+const extraction = new Extraction({
+  db,
+  store,
+  parsers: { get: (name) => workers.get(name), stop: (name) => workers.stop(name) },
+  onExtracted: () => undefined,
+});
+
 const notifyInterval = 250;
 let notification: NodeJS.Timeout | undefined;
 /** Tells the interface that something changed, but not more often than it can draw. */
@@ -47,11 +58,13 @@ function libraryChanged(): void {
 const queue: JobQueue = new JobQueue({
   db,
   handlers: {
+    scan: scanner.job,
     import: importer.importJob,
+    extract: extraction.job,
     // Shares a lane with `import`, so that it never deletes a file that is being added.
     cleanup: { lane: 'files', run: () => library.removeUnusedContent() },
   },
-  laneLimit: () => 1,
+  laneLimit: (lane) => (lane === 'parse' ? settings.current.processingConcurrency : 1),
   onChange: libraryChanged,
   onUnexpectedError: (job, error) => log.error('job-failed', error, { kind: job.kind }),
 });
@@ -78,7 +91,17 @@ const handlers: ServiceHandlers<CoreService> = {
     libraryChanged();
   },
   'activity.get': () => library.activity(),
-  'activity.cancel': () => queue.cancel({ kinds: ['import'] }),
+  'activity.cancel': () => queue.cancel({ kinds: ['scan', 'import', 'extract'] }),
+  'folders.list': () => library.folders(),
+  'folders.scan': async ({ folderId }) => {
+    await importer.importPaths([library.sourcePathOf(folderId)]);
+  },
+  'folders.remove': ({ folderId }) => {
+    queue.cancel({ kinds: ['scan'] });
+    queue.cancel({ documentIds: library.documentsInFolder(folderId) });
+    library.removeFolder(folderId);
+    queue.add({ kind: 'cleanup', key: 'cleanup' });
+  },
   'documents.list': ({ filter, offset, limit }) => library.documents(filter, offset, limit),
   'documents.remove': ({ documentIds }) => {
     queue.cancel({ documentIds });
