@@ -27,6 +27,7 @@ import { AiRuntime } from './models/runtime';
 import { Chunking } from './search/chunking';
 import { Embeddings } from './search/embeddings';
 import { Indexing } from './search/indexing';
+import { SearchHistory } from './search/history';
 import { KeywordIndex } from './search/keyword-index';
 import { Search } from './search/search';
 import { ExactVectorIndex } from './search/vector-index';
@@ -115,7 +116,18 @@ const indexing = new Indexing({
   index: vectorIndex,
   chosenModel: () => models.default('embedding'),
 });
-const search = new Search({ db, library, keywords: new KeywordIndex(db) });
+const search = new Search({
+  db,
+  library,
+  keywords: new KeywordIndex(db),
+  vectors: vectorIndex,
+  embeddings,
+  modelByHash: (hash) => models.byHash(hash),
+  runtime: ai,
+  reranks: () => settings.current.rerankResults && models.default('reranker') !== undefined,
+  onFailed: (error) => log.error('search-model-failed', error),
+});
+const searchHistory = new SearchHistory(db);
 
 const languages = new Languages(join(config.dataFolder, 'languages'));
 const recognition = new Recognition({
@@ -250,7 +262,12 @@ const handlers: ServiceHandlers<CoreService> = {
     settings.update({ ocrLanguages: [...new Set([...settings.current.ocrLanguages, code])] });
   },
 
-  'search.run': (request) => search.run(request),
+  'search.run': (request) => {
+    searchHistory.add(request.query);
+    return search.run(request);
+  },
+  'search.history': () => searchHistory.list(),
+  'search.clearHistory': () => searchHistory.clear(),
 
   'viewer.open': ({ documentId, versionNumber, target }) =>
     viewer.open(documentId, versionNumber, target),

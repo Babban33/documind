@@ -73,6 +73,7 @@ test('finds passages among 100,000 within the target', () => {
     'meaning, one type': () => index.search('model', randomVector(), { types: ['csv'] }, 50),
     'meaning, one document': () => index.search('model', randomVector(), { documentIds: [7] }, 50),
     'three frequent words': () => keywords.search(question, {}, 50),
+    'whether all have vectors': () => [index.isComplete('model')],
     'one rare word': () => keywords.search('code-4242', {}, 50),
   };
   const medians: Record<string, number> = {};

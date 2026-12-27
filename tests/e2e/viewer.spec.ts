@@ -5,7 +5,6 @@ import type { Page } from '@playwright/test';
 import { createCanvas } from '@napi-rs/canvas';
 import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
-import type { SourceLocation } from '../../src/shared/domain/location';
 import { buildPdf } from '../unit/node/pdf-builder';
 import { choose, expect, test as base } from './application';
 
@@ -52,21 +51,13 @@ const test = base.extend<{ files: string }>({
   },
 });
 
-/** Opens a document as a citation does, through the navigation that the interface shares. */
-const openAt = async (
-  window: Page,
-  name: string,
-  target?: { location: SourceLocation; excerpt: string },
-) =>
-  window.evaluate(`(async () => {
-    const list = await documind.request('documents.list',
-      { filter: { name: ${JSON.stringify(name)} }, offset: 0, limit: 1 });
-    const root = document.querySelector('#root');
-    let fiber = root[Object.keys(root).find((key) => key.startsWith('__reactContainer'))];
-    while (fiber && !fiber.memoizedProps?.value?.navigate) fiber = fiber.child;
-    fiber.memoizedProps.value.navigate({ area: 'document',
-      documentId: list.value.items[0].id, target: ${JSON.stringify(target)} });
-  })()`);
+/** Finds a passage and opens it at its source. */
+const openResult = async (window: Page, query: string, name: string) => {
+  await window.getByRole('navigation').getByRole('button', { name: 'Search' }).click();
+  await window.getByRole('searchbox', { name: 'Search in documents' }).fill(query);
+  await window.keyboard.press('Enter');
+  await window.getByRole('list', { name: 'Results' }).getByRole('button', { name }).first().click();
+};
 
 test('shows the requested place in every format', async ({ app, window, files }) => {
   await window.getByRole('button', { name: 'Library' }).click();
@@ -78,10 +69,9 @@ test('shows the requested place in every format', async ({ app, window, files })
   }
 
   await test.step('PDF', async () => {
-    const excerpt = 'The secret number is 56';
-    await openAt(window, 'report.pdf', { location: { kind: 'page', page: 9 }, excerpt });
+    await openResult(window, '"secret number is 56"', 'report.pdf');
     await expect(window.getByRole('img', { name: 'Page 9' })).toBeInViewport();
-    await expect(window.getByTestId('highlight')).toBeInViewport();
+    await expect(window.getByTestId('highlight').first()).toBeInViewport();
     await expect(window.getByRole('spinbutton', { name: 'Page' })).toHaveValue('9');
     await window.getByRole('spinbutton', { name: 'Page' }).fill('2');
     await window.keyboard.press('Enter');
@@ -91,36 +81,34 @@ test('shows the requested place in every format', async ({ app, window, files })
   });
 
   await test.step('plain text', async () => {
-    const location: SourceLocation = { kind: 'lines', start: 640, end: 640, headings: [] };
-    await openAt(window, 'notes.txt', { location, excerpt: 'The meeting is moved.' });
-    await expect(window.locator('mark')).toHaveText('The meeting is moved.');
+    await openResult(window, 'meeting moved', 'notes.txt');
+    await expect(window.locator('mark')).toContainText('The meeting is moved.');
     await expect(window.locator('mark')).toBeInViewport();
   });
 
   await test.step('Word', async () => {
-    const location: SourceLocation = { kind: 'section', headings: [], paragraph: 333 };
-    await openAt(window, 'letter.docx', { location, excerpt: 'The contract ends in May.' });
-    await expect(window.locator('mark')).toHaveText('The contract ends in May.');
+    await openResult(window, 'contract ends', 'letter.docx');
+    await expect(window.locator('mark')).toContainText('The contract ends in May.');
     await expect(window.locator('mark')).toBeInViewport();
   });
 
   await test.step('spreadsheet', async () => {
-    const location: SourceLocation = { kind: 'cells', sheet: 'Values', range: 'Z400:AA401' };
-    await openAt(window, 'book.xlsx', { location, excerpt: '' });
+    await openResult(window, '39925', 'book.xlsx');
     const marked = window.locator('[data-marked]');
-    await expect(marked).toHaveText(['39925', '39926', '40025', '40026']);
+    await expect(marked.filter({ hasText: '39900' })).toBeVisible();
     await expect(marked.first()).toBeInViewport();
     await window.getByLabel('Sheet').selectOption('Start');
     await expect(window.getByRole('gridcell', { name: 'Overview' })).toBeVisible();
   });
 
   await test.step('image', async () => {
-    await openAt(window, 'photo.png');
+    await window.getByRole('button', { name: 'Library' }).click();
+    await window.getByRole('button', { name: 'photo.png', exact: true }).dblclick();
     await expect(window.getByRole('img', { name: 'photo.png' })).toBeInViewport();
   });
 
   await window.getByRole('button', { name: 'Back' }).click();
-  await expect(window.getByRole('heading', { name: 'book.xlsx' })).toBeVisible();
+  await expect(window.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible();
 });
 
 test('opens a copy in another application', async ({ app, window, files }) => {

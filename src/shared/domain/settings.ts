@@ -15,6 +15,8 @@ export const settingsSchema = z
     device: z.enum(['auto', 'cpu', 'gpu']),
     contextSize: z.number().int().min(0).max(262_144),
     temperature: z.number().min(0).max(1.5),
+    /** Whether a reranker model sorts the best search results again. */
+    rerankResults: z.boolean(),
     /** Minutes without use before a model leaves memory. */
     unloadAfterMinutes: z.number().int().min(1).max(240),
   })
@@ -31,5 +33,6 @@ export const defaultSettings: Settings = {
   device: 'auto',
   contextSize: automatic,
   temperature: 0.2,
+  rerankResults: false,
   unloadAfterMinutes: 10,
 };

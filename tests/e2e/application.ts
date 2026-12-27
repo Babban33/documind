@@ -1,16 +1,21 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   _electron as electron,
+  expect,
   test as base,
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
+import type { ModelKind } from '../../src/shared/domain/models';
+import { folder as fakeAi } from './fake-ai/build';
 
 interface Fixtures {
+  /** Kinds of models that the application has. They are not real and answer at once. */
+  models: ModelKind[];
   /** The folder that holds everything the application stores. */
   userData: string;
   app: ElectronApplication;
@@ -19,9 +24,13 @@ interface Fixtures {
   server: { url: string; port: number; connections: () => number };
 }
 
-export const launch = (userData: string) =>
+export const launch = (userData: string, hasFakeAi = false) =>
   electron.launch({
-    args: ['.', `--user-data-dir=${userData}`],
+    args: [
+      ...(hasFakeAi ? ['-r', join(fakeAi, 'hook.cjs')] : []),
+      '.',
+      `--user-data-dir=${userData}`,
+    ],
     // Playwright otherwise replaces the theme that the application sets.
     colorScheme: null,
   });
@@ -33,15 +42,29 @@ export const choose = (app: ElectronApplication, filePaths: string[]) =>
       Promise.resolve({ canceled: paths.length === 0, filePaths: paths });
   }, filePaths);
 
+async function addModels(app: ElectronApplication, kinds: ModelKind[]): Promise<void> {
+  const folder = await mkdtemp(join(tmpdir(), 'documind-models-'));
+  for (const kind of kinds) await writeFile(join(folder, `${kind}.gguf`), kind);
+  await choose(app, [folder]);
+  const window = await app.firstWindow();
+  const added = await window.evaluate(
+    `documind.request('models.choose', { from: 'folder', copy: true })`,
+  );
+  expect(added).toMatchObject({ value: { added: [...kinds].sort(), rejected: [] } });
+  await rm(folder, { recursive: true, force: true, maxRetries: 5 });
+}
+
 export const test = base.extend<Fixtures>({
+  models: [[], { option: true }],
   // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured argument
   userData: async ({}, use) => {
     const userData = await mkdtemp(join(tmpdir(), 'documind-e2e-'));
     await use(userData);
     await rm(userData, { recursive: true, force: true, maxRetries: 5 });
   },
-  app: async ({ userData }, use) => {
-    const app = await launch(userData);
+  app: async ({ userData, models }, use) => {
+    const app = await launch(userData, models.length > 0);
+    if (models.length > 0) await addModels(app, models);
     await use(app);
     await app.close();
   },
@@ -59,4 +82,4 @@ export const test = base.extend<Fixtures>({
   },
 });
 
-export { expect } from '@playwright/test';
+export { expect };

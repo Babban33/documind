@@ -13,6 +13,11 @@ const maximumTerms = 40;
 const quote = (term: string) => `"${term.replaceAll('"', '""')}"`;
 
 const hasWord = (text: string) => /[\p{L}\p{N}]/u.test(text);
+const quoted = /["“”„]([^"“”„]+)["“”„]/g;
+
+/** Whether a part of the query is in quotation marks, and must appear exactly like this. */
+export const hasExactPhrase = (input: string) =>
+  [...input.matchAll(quoted)].some(([, phrase = '']) => hasWord(phrase));
 
 /**
  * Translates what a person typed into a query for the keyword index. Text in quotation marks must
@@ -21,12 +26,10 @@ const hasWord = (text: string) => /[\p{L}\p{N}]/u.test(text);
  */
 export function toKeywordQuery(input: string): string | undefined {
   const phrases: string[] = [];
-  const rest = input
-    .replaceAll('\0', ' ')
-    .replace(/["“”„]([^"“”„]+)["“”„]/g, (_match, phrase: string) => {
-      if (hasWord(phrase)) phrases.push(phrase.trim());
-      return ' ';
-    });
+  const rest = input.replaceAll('\0', ' ').replace(quoted, (_match, phrase: string) => {
+    if (hasWord(phrase)) phrases.push(phrase.trim());
+    return ' ';
+  });
   const words = [...new Set(rest.split(/\s+/).filter(hasWord))];
   const isFiller = (word: string) =>
     fillerWords.has(word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''));

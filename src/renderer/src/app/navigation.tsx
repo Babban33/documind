@@ -1,9 +1,17 @@
 import { createContext, type ReactNode, use, useMemo, useState } from 'react';
+import type { DocumentFilter } from '@shared/domain/library';
 import type { SourceLocation } from '@shared/domain/location';
+import type { SearchMode } from '@shared/domain/search';
 
 export interface SourceTarget {
   location: SourceLocation;
   excerpt: string;
+}
+
+export interface SearchTerms {
+  query: string;
+  mode: SearchMode;
+  filter: DocumentFilter;
 }
 
 export type Route =
@@ -18,13 +26,15 @@ export type Route =
       target?: SourceTarget;
     }
   | { area: 'chat'; conversationId?: number }
-  | { area: 'search'; query?: string }
+  | { area: 'search'; terms?: SearchTerms }
   | { area: 'analytics'; tableId?: number }
   | { area: 'settings' };
 
 interface Navigation {
   route: Route;
   navigate: (route: Route) => void;
+  /** Like `navigate`, but going back skips the page as it was before. */
+  replace: (route: Route) => void;
   /** Returns to the previous page, if there is one. */
   back: (() => void) | undefined;
 }
@@ -38,6 +48,7 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     () => ({
       route: history.at(-1) ?? { area: 'home' },
       navigate: (route) => setHistory((previous) => [...previous.slice(-49), route]),
+      replace: (route) => setHistory((previous) => [...previous.slice(0, -1), route]),
       back: history.length > 1 ? () => setHistory((previous) => previous.slice(0, -1)) : undefined,
     }),
     [history],
