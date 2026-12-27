@@ -241,7 +241,6 @@ function ResultItem({ result }: { result: SearchResult }) {
           ),
         )}
       </p>
-      {folderPath && <p className="text-text-muted">{folderPath}</p>}
     </li>
   );
 }

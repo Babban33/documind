@@ -1,14 +1,7 @@
-import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import { findProblems } from './accessibility';
 import { expect, test } from './application';
 
 const areas = ['Home', 'Library', 'Chat', 'Search', 'Analytics', 'Settings'];
-
-async function findProblems(window: Page) {
-  // The usual mode opens a second page, which the application refuses.
-  const { violations } = await new AxeBuilder({ page: window }).setLegacyMode().analyze();
-  return violations.map(({ id, nodes }) => `${id}: ${nodes.map(({ html }) => html).join(' ')}`);
-}
 
 test('every area opens with the keyboard and passes accessibility checks', async ({ window }) => {
   const theme = (value: string) =>

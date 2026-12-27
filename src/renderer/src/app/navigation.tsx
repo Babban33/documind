@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, use, useMemo, useState } from 'react';
+import type { Conversation } from '@shared/domain/chat';
 import type { DocumentFilter } from '@shared/domain/library';
 import type { SourceLocation } from '@shared/domain/location';
 import type { SearchMode } from '@shared/domain/search';
@@ -25,7 +26,7 @@ export type Route =
       /** The passage to show and highlight. */
       target?: SourceTarget;
     }
-  | { area: 'chat'; conversationId?: number }
+  | { area: 'chat'; conversationId?: number; scope?: Conversation['scope'] }
   | { area: 'search'; terms?: SearchTerms }
   | { area: 'analytics'; tableId?: number }
   | { area: 'settings' };

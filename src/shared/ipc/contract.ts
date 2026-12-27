@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  type ChatMessage,
+  chatScopeSchema,
+  type Conversation,
+  type ConversationItem,
+} from '../domain/chat';
 import type { Hardware } from '../domain/hardware';
 import {
   type Activity,
@@ -11,7 +17,7 @@ import {
 } from '../domain/library';
 import type { RecognitionLanguage } from '../domain/languages';
 import { locationSchema } from '../domain/location';
-import type { AddModelsResult, ModelItem } from '../domain/models';
+import type { AddModelsResult, ModelItem, ModelKind } from '../domain/models';
 import { searchModes, type SearchResponse } from '../domain/search';
 import { type Settings, settingsSchema } from '../domain/settings';
 import type { OpenedDocument, ViewedCells, ViewedPage, ViewedSegment } from '../domain/viewer';
@@ -30,6 +36,7 @@ const method =
 const nothing = z.object({}).strict();
 const id = z.number().int().positive();
 const version = z.object({ documentId: id, versionNumber: id }).strict();
+const conversation = z.object({ conversationId: id }).strict();
 const documentIds = z.object({ documentIds: z.array(id).min(1) }).strict();
 
 /** Every request that the interface can make. The main process rejects anything else. */
@@ -76,6 +83,8 @@ export const contract = {
   'documents.reprocess': method<void>()(documentIds),
 
   'models.list': method<ModelItem[]>()(nothing),
+  /** Whether there is a model of each kind. Unlike the list, this needs no time. */
+  'models.available': method<Record<ModelKind, boolean>>()(nothing),
   /** Lets the user choose a model file or a folder with models. Returns null if they cancel. */
   'models.choose': method<AddModelsResult | null>()(
     z
@@ -112,6 +121,25 @@ export const contract = {
   'search.history': method<string[]>()(nothing),
   'search.clearHistory': method<void>()(nothing),
 
+  'chat.list': method<ConversationItem[]>()(nothing),
+  'chat.get': method<Conversation>()(conversation),
+  /** Stores a question and starts to answer it. Starts a new conversation if none is given. */
+  'chat.ask': method<{ conversationId: number }>()(
+    z
+      .object({
+        conversationId: id.optional(),
+        text: z.string().trim().min(1).max(4000),
+        scope: chatScopeSchema,
+      })
+      .strict(),
+  ),
+  /** Stops the answer that is being written, and keeps its beginning. */
+  'chat.stop': method<void>()(conversation),
+  /** Writes the last answer again. */
+  'chat.retry': method<void>()(conversation),
+  'chat.rename': method<void>()(conversation.extend({ title: z.string().trim().min(1).max(200) })),
+  'chat.remove': method<void>()(conversation),
+
   /** Describes one version of a document, and finds where a location is in its text. */
   'viewer.open': method<OpenedDocument>()(
     z
@@ -141,6 +169,10 @@ export const contract = {
 export interface AppEvents {
   /** Documents, folders or background work changed. Sent at most a few times each second. */
   'library.changed': Record<string, never>;
+  /** A conversation was added, changed or removed. */
+  'chat.changed': Record<string, never>;
+  /** More of an answer was written. */
+  'chat.progress': { conversationId: number; message: ChatMessage };
 }
 
 export type Method = keyof typeof contract;

@@ -11,6 +11,18 @@ import { FakeProvider } from '../../unit/node/fake-provider';
 
 const { onConnect, createPeer } = startBackgroundProcess('ai');
 const provider = new FakeProvider();
+const structured = provider.answer;
+/** Repeats the first source, unless the question contains a word with a special meaning. */
+provider.answer = (request) => {
+  if (request.schema) return structured(request);
+  const prompt = request.messages.at(-1)?.content ?? '';
+  const question = prompt.slice(prompt.lastIndexOf('Question: '));
+  provider.pause = question.includes('slowly') ? 50 : 0;
+  if (question.includes('slowly')) return 'Word '.repeat(500);
+  if (question.includes('unknown')) return 'NO_ANSWER';
+  const [, source = ''] = /<source[^>]*>\n([^]*?)\n<\/source>/.exec(prompt) ?? [];
+  return `${source} [S1]`;
+};
 
 const handlers: ServiceHandlers<AiService> = {
   isNetworkBlocked: () => isNetworkBlocked(),

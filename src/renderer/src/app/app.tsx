@@ -26,13 +26,16 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 
 export function App() {
   const [queryClient] = useState(createQueryClient);
-  useEffect(
-    () =>
-      onEvent('library.changed', () => {
-        void queryClient.invalidateQueries({ queryKey: ['library'] });
-      }),
-    [queryClient],
-  );
+  useEffect(() => {
+    const refresh = (key: string) => () => {
+      void queryClient.invalidateQueries({ queryKey: [key] });
+    };
+    const stop = [
+      onEvent('library.changed', refresh('library')),
+      onEvent('chat.changed', refresh('chat')),
+    ];
+    return () => stop.forEach((stopListening) => stopListening());
+  }, [queryClient]);
   return (
     <QueryClientProvider client={queryClient}>
       <NavigationProvider>

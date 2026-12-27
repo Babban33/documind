@@ -16,7 +16,10 @@ export function SourceLink({ source }: { source: Source }) {
   const name = (
     <>
       <span className="font-medium text-text">{source.documentName}</span>{' '}
-      <span>{describeLocation(source.location)}</span>
+      <span>
+        {describeLocation(source.location)}
+        {source.folderPath && ` in ${source.folderPath}`}
+      </span>
     </>
   );
   if (!open) return <p className="text-text-muted">{name} (removed from the library)</p>;

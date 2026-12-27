@@ -38,6 +38,32 @@ test.each([
   ['A roof exists here [S1, S3].', 'A roof exists here [[1]] [[2]].'],
   ['A roof exists here [S1; 3].', 'A roof exists here [[1]] [[2]].'],
   ['A roof exists here. [s1] [S1]', 'A roof exists here. [[1]]'],
+  ['A roof exists here [Source 1] [Source S3].', 'A roof exists here [[1]] [[2]].'],
+  ['A roof exists here.\n[S1] [S3]\nIn short:', 'A roof exists here. [[1]] [[2]]\nIn short:'],
+  ['A roof exists here.\n\n[a.pdf] [C.pdf]', 'A roof exists here. [[1]] [[2]]'],
+  ['*   **S1**: The rent is monthly.', '*   [[1]] The rent is monthly.'],
+  ['A roof exists here [S1].\n[NO_ANSWER]', 'A roof exists here [[1]].'],
+  ['A roof exists [here](a.pdf) [S1].', 'A roof exists [here](a.pdf) [[1]].'],
+  // A source in the middle of a sentence supports all of it, but not the next one.
+  [
+    'The rent [S1] is 8,400 euros. It rises quickly every year.',
+    'The rent [[1]] is 8,400 euros. It rises quickly every year. [[interpretation]]',
+  ],
+  [
+    'The rent is monthly [S1], and sales reached 4.2 million euros [S2].',
+    'The rent is monthly [[1]], and sales reached 4.2 million euros [[2]].',
+  ],
+  [
+    'Source S1 names a rent, while sources S2 and S3 do not.',
+    'Source [[1]] names a rent, while sources [[2]] and [[3]] do not.',
+  ],
+  [
+    'The files are in Amazon S3 storage [S1].',
+    'The files are in Amazon S3 storage [[unconfirmed]] [[1]].',
+  ],
+  ['The rent is €8,400 per month [S1].', 'The rent is €8,400 per month [[1]].'],
+  ['The rent is $8,400 per month [S1].', 'The rent is $8,400 per month [[unconfirmed]] [[1]].'],
+  ['The rent is $8,400 per month.', 'The rent is $8,400 per month. [[unconfirmed]] [[1]]'],
   // A source at the end of a paragraph supports all of it.
   [
     'The rent is monthly. The roof is included too. [S1]',
@@ -111,6 +137,30 @@ test('marks statements without a source as interpretation', () => {
     'The rent is monthly [[1]]. This seems rather expensive to me. [[interpretation]]',
   );
   expect(check('Profit was 99 million euros in total.')).toContain('[[unconfirmed]]');
+});
+
+test('adds a source that the model forgot if its numbers identify it', () => {
+  const { text, cited } = checkAnswer(
+    'The rent is 8,400 euros, and sales reached 4.2 million euros in 2023.',
+    evidence,
+  );
+  expect(text).toBe(
+    'The rent is 8,400 euros, and sales reached 4.2 million euros in 2023. [[1]] [[2]]',
+  );
+  expect(cited.map(({ tag }) => tag)).toEqual([1, 2]);
+  // A year or a small number can be anywhere.
+  expect(check('The year 2023 was good for them.')).toContain('[[interpretation]]');
+  expect(check('It took them 12 weeks to finish.')).toContain('[[interpretation]]');
+  // Two passages have this number.
+  const twice = [passage(1, 'It costs 777 euros'), passage(2, 'They paid 777 euros')];
+  expect(checkAnswer('It costs exactly 777 euros.', twice).text).toContain('[[interpretation]]');
+});
+
+test('accepts a year from another source', () => {
+  expect(check('The rent is higher than in 2023 [S1].')).toBe(
+    'The rent is higher than in 2023 [[1]].',
+  );
+  expect(check('The rent is higher than in 2019 [S1].')).toContain('[[unconfirmed]]');
 });
 
 test('leaves headings, introductions and list numbers alone', () => {

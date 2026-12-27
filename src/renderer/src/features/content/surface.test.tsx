@@ -42,7 +42,7 @@ test('an evidence card shows the exact text and opens the source', async () => {
   expect(screen.getByText(source.excerpt).tagName).toBe('MARK');
   expect(screen.getByText(/recognition was unsure/)).toBeTruthy();
 
-  await userEvent.click(screen.getByRole('button', { name: 'Report.pdf Page 4' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Report.pdf Page 4 in Finance' }));
   const route = JSON.parse(screen.getByRole('status').textContent ?? '') as unknown;
   expect(route).toEqual({
     area: 'document',

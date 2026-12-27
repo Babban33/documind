@@ -139,6 +139,7 @@ function Browser({ folders }: { folders: FolderItem[] }) {
 }
 
 function FolderHeading({ folder, onRemoved }: { folder: FolderItem; onRemoved: () => void }) {
+  const { navigate } = useNavigation();
   const [isRemoving, setRemoving] = useState(false);
   const folderId = folder.id;
   const scan = useLibraryAction(() => request('folders.scan', { folderId }));
@@ -150,6 +151,11 @@ function FolderHeading({ folder, onRemoved }: { folder: FolderItem; onRemoved: (
         <h2 className="truncate text-base font-semibold">{folder.name}</h2>
         <Menu
           items={[
+            {
+              label: 'Ask about this folder',
+              onSelect: () =>
+                navigate({ area: 'chat', scope: { folders: [folder], documents: [] } }),
+            },
             { label: 'Look for new and changed files', onSelect: () => scan.mutate() },
             { label: 'Remove folder', danger: true, onSelect: () => setRemoving(true) },
           ]}

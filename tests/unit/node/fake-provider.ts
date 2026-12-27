@@ -1,3 +1,4 @@
+import { setImmediate, setTimeout } from 'node:timers/promises';
 import type {
   GenerateOptions,
   GenerateRequest,
@@ -34,6 +35,8 @@ export class FakeProvider implements InferenceProvider {
   /** Replaces the default answer, which repeats the last message. */
   answer: (request: GenerateRequest) => string = ({ messages, schema }) =>
     schema ? JSON.stringify(example(schema)) : `You said: ${messages.at(-1)?.content ?? ''}`;
+  /** Milliseconds between the words of an answer. */
+  pause = 0;
   /** Called at the start of each request. A test can fail or wait here. */
   before: (call: string, request?: LoadRequest) => Promise<void> | void = () => undefined;
 
@@ -77,7 +80,7 @@ export class FakeProvider implements InferenceProvider {
     const pieces = this.answer(request).match(/\s*\S+\s*$|\s*\S+/g) ?? [];
     const written: string[] = [];
     for (const piece of pieces.slice(0, request.maxTokens)) {
-      await new Promise((resolve) => setImmediate(resolve));
+      await (this.pause > 0 ? setTimeout(this.pause) : setImmediate());
       if (signal?.aborted) throw new CancelledError();
       written.push(piece);
       onText?.(piece);

@@ -10,6 +10,8 @@ import type {
   WorkerService,
 } from '../node-shared/services';
 import { startBackgroundProcess } from '../node-shared/worker-process';
+import { Answering } from './answering/answering';
+import { Conversations } from './answering/conversations';
 import { openDatabase } from './db/database';
 import { ContentStore } from './db/content-store';
 import { JobQueue } from './jobs/queue';
@@ -41,6 +43,10 @@ const getHost = () => {
   if (!host) throw new AppError('UNAVAILABLE');
   return host;
 };
+function sendEvent(event: HostService['sendEvent']['input']): void {
+  host?.call('sendEvent', event).catch((error: unknown) => log.error('event-failed', error));
+}
+
 const workers = new Workers(getHost, (port) => createPeer(port, {}));
 
 const db = openDatabase({
@@ -129,6 +135,22 @@ const search = new Search({
 });
 const searchHistory = new SearchHistory(db);
 
+const answering = new Answering({
+  runtime: ai,
+  search,
+  documentIds: (filter) => library.documentIds(filter),
+  settings: () => settings.current,
+});
+const conversations = new Conversations({
+  db,
+  library,
+  answering,
+  onProgress: (conversationId, message) =>
+    sendEvent({ name: 'chat.progress', payload: { conversationId, message } }),
+  onChanged: () => sendEvent({ name: 'chat.changed', payload: {} }),
+  onUnexpectedError: (error) => log.error('answer-failed', error),
+});
+
 const languages = new Languages(join(config.dataFolder, 'languages'));
 const recognition = new Recognition({
   db,
@@ -159,9 +181,7 @@ let notification: NodeJS.Timeout | undefined;
 function libraryChanged(): void {
   notification ??= setTimeout(() => {
     notification = undefined;
-    host
-      ?.call('sendEvent', { name: 'library.changed', payload: {} })
-      .catch((error: unknown) => log.error('event-failed', error));
+    sendEvent({ name: 'library.changed', payload: {} });
   }, notifyInterval);
 }
 
@@ -242,6 +262,11 @@ const handlers: ServiceHandlers<CoreService> = {
     return result;
   },
   'models.list': () => models.list(),
+  'models.available': () => ({
+    llm: models.default('llm') !== undefined,
+    embedding: models.default('embedding') !== undefined,
+    reranker: models.default('reranker') !== undefined,
+  }),
   'models.setDefault': ({ modelId }) => {
     models.setDefault(modelId);
     indexing.update();
@@ -269,6 +294,14 @@ const handlers: ServiceHandlers<CoreService> = {
   'search.history': () => searchHistory.list(),
   'search.clearHistory': () => searchHistory.clear(),
 
+  'chat.list': () => conversations.list(),
+  'chat.get': ({ conversationId }) => conversations.get(conversationId),
+  'chat.ask': (question) => conversations.ask(question),
+  'chat.stop': ({ conversationId }) => conversations.stop(conversationId),
+  'chat.retry': ({ conversationId }) => conversations.retry(conversationId),
+  'chat.rename': ({ conversationId, title }) => conversations.rename(conversationId, title),
+  'chat.remove': ({ conversationId }) => conversations.remove(conversationId),
+
   'viewer.open': ({ documentId, versionNumber, target }) =>
     viewer.open(documentId, versionNumber, target),
   'viewer.segments': ({ offset, limit, ...version }) => viewer.segments(version, offset, limit),
@@ -281,6 +314,8 @@ const handlers: ServiceHandlers<CoreService> = {
 onConnect((peer, port) => {
   if (peer === 'host') {
     host = createPeer<HostService>(port, handlers);
+    // After a crash, an answer that was being written is stored as stopped.
+    sendEvent({ name: 'chat.changed', payload: {} });
     settings.watch(({ theme }) => void getHost().call('setTheme', { theme }));
     queue.add({ kind: 'cleanup', key: 'cleanup' });
     void viewer.prepare();
