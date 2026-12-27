@@ -31,7 +31,7 @@ const test = base.extend<{ files: string }>({
     const book = XLSX.utils.book_new(XLSX.utils.aoa_to_sheet([['a', 1]]), 'Sheet');
     for (const type of ['xlsx', 'xls'] as const) {
       await writeFile(
-        join(folder, 'reports', `book.${type}`),
+        join(folder, 'reports', type === 'xlsx' ? 'new.xlsx' : 'old.xls'),
         XLSX.write(book, { type: 'buffer', bookType: type }) as Buffer,
       );
     }
@@ -104,7 +104,7 @@ test('adds a folder with everything inside it', async ({ app, window, files }) =
   await choose(app, [files]);
   await window.getByRole('button', { name: 'Add folder' }).click();
   const documents = window.getByRole('table', { name: 'Documents' });
-  const names = ['plan.md', 'sales.csv', 'letter.docx', 'book.xlsx', 'book.xls'];
+  const names = ['plan.md', 'sales.csv', 'letter.docx', 'new.xlsx', 'old.xls'];
   for (const name of names) {
     await expect(documents.getByRole('row').filter({ hasText: name })).toContainText('Text read');
   }
