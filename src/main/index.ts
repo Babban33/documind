@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { APP_NAME } from '@shared/app-info';
 import { app, BrowserWindow, Menu, session } from 'electron';
 import { blockNetworkAccess } from '../node-shared/network-guard';
+import { registerIpc } from './ipc';
 import { APP_URL, registerAppScheme, serveApp } from './security/app-protocol';
 import { disableBackgroundTraffic, restrictNavigation, restrictSession } from './security/policy';
 
@@ -28,6 +29,10 @@ function createMainWindow(): void {
       nodeIntegration: false,
       spellcheck: false,
     },
+  });
+
+  registerIpc(window.webContents, devServerUrl ?? APP_URL, {
+    'app.info': () => ({ version: app.getVersion(), platform: process.platform }),
   });
 
   window.once('ready-to-show', () => window.show());
