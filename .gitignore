@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+
+# Environment and secrets
+.env
+.env.local
+.env.*.local
+*.pem
+
+# Build and packaging output
+/out/
+/dist/
+/release/
+*.tsbuildinfo
+*.config.ts.*.mjs
+
+# Test output
+/coverage/
+/test-results/
+/playwright-report/
+/blob-report/
+
+# Logs, caches and temporary files
+*.log
+.cache/
+.eslintcache
+/tmp/
+*.tmp
+
+# Local application data: databases, vector indexes and imported documents
+/user-data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# AI model weights
+/models/
+*.gguf
+*.onnx
+*.safetensors
+*.part
+
+# Editors and operating systems
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+*.swp
+.DS_Store
+Thumbs.db
