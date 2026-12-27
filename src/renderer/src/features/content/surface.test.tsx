@@ -182,3 +182,15 @@ test('building a surface rejects values that are not valid', () => {
     ]),
   ).toThrow('Every series needs one value for each label.');
 });
+
+test('the source of a removed document stays readable, but cannot be opened', () => {
+  const removed = { ...source, documentId: null };
+  showBlocks(
+    { component: 'EvidenceCard', source: removed },
+    { component: 'Citation', number: 1, source: removed },
+  );
+  expect(screen.getByText(source.excerpt)).toBeTruthy();
+  expect(screen.getByText(/removed from the library/)).toBeTruthy();
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+  expect(screen.getByRole<HTMLButtonElement>('button').disabled).toBe(true);
+});

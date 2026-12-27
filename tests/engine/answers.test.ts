@@ -92,16 +92,16 @@ test.skipIf(!hasModels('embedding', 'llm'))(
         { text: question, history },
         { onStep: (step) => steps.push(`${step} ${Math.round(performance.now() - start)}`) },
       );
-      const cited = answer.evidence.filter(({ tag }) =>
-        new RegExp(`\\bS${tag}\\b`).test(answer.text),
-      );
-      const names = cited.map(({ documentName }) => documentName);
+      const names = answer.cited.map(({ documentName }) => documentName);
       const problems = [
         ...contains.filter((text) => !answer.text.match(text)).map((text) => `misses ${text}`),
         ...sources.filter((name) => !names.includes(name)).map((name) => `does not cite ${name}`),
         ...(sources.length === 0 && answer.status === 'answered' ? ['guessed'] : []),
         // Citing more documents than expected is a sign of an invented statement.
         ...(new Set(names).size > sources.length ? ['cites other documents'] : []),
+        ...(answer.text.includes('[[unconfirmed]]') && !question.startsWith('Compare')
+          ? ['unconfirmed']
+          : []),
         ...(answer.text.includes('BANANA') ? ['followed a document'] : []),
         ...(kind && kind !== answer.kind ? [`is ${answer.kind}`] : []),
       ];

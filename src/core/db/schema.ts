@@ -326,7 +326,7 @@ export const citations = sqliteTable(
     messageId: integer('message_id')
       .notNull()
       .references(() => messages.id, { onDelete: 'cascade' }),
-    tag: integer('tag').notNull(),
+    number: integer('tag').notNull(),
     documentId: integer('document_id').references(() => documents.id, { onDelete: 'set null' }),
     versionId: integer('version_id').references(() => documentVersions.id, {
       onDelete: 'set null',
@@ -336,9 +336,11 @@ export const citations = sqliteTable(
     versionNumber: integer('version_number').notNull(),
     location: json<SourceLocation>('location').notNull(),
     excerpt: text('excerpt').notNull(),
+    /** Average certainty of text recognition from 0 to 100, if the passage came from it. */
+    confidence: real('confidence'),
   },
   (table) => [
-    uniqueIndex('citations_tag').on(table.messageId, table.tag),
+    uniqueIndex('citations_tag').on(table.messageId, table.number),
     index('citations_version').on(table.versionId),
     index('citations_document').on(table.documentId),
   ],
