@@ -62,9 +62,12 @@
   },
   "allowScripts": {
     "node-llama-cpp": false,
-    "electron-winstaller": false
+    "electron-winstaller": false,
+    "better-sqlite3": false
   },
   "overrides": {
-    "tar": "8.2.2"
+    "cmake-js": {
+      "tar": "8.2.2"
+    }
   }
 }
