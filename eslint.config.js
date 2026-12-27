@@ -19,7 +19,8 @@ const boundary = (name, extraPatterns = []) => ({
           {
             group: processes
               .filter((other) => other !== name)
-              .flatMap((other) => [`**/${other}/**`, `**/${other}`]),
+              // Only relative paths. Packages such as echarts/core use the same names.
+              .flatMap((other) => [`../**/${other}/**`, `../**/${other}`]),
             message: 'Processes communicate through typed messages, not imports. Use src/shared.',
           },
           ...extraPatterns,

@@ -11,6 +11,7 @@ const shipped = new Set([
   'ISC',
   'MIT',
   'OFL-1.1',
+  'Python-2.0',
 ]);
 // Build and test tools are not distributed, so these are also acceptable for them.
 const developmentOnly = new Set([
