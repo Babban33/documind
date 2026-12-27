@@ -2,6 +2,7 @@ import type { Hardware } from '../../shared/domain/hardware';
 import type { ModelNeeds } from '../../shared/domain/models';
 import type { Settings } from '../../shared/domain/settings';
 import { AppError } from '../../shared/errors';
+import type { Device } from '../../node-shared/inference';
 import { isCancellation } from '../../node-shared/rpc';
 
 const gb = 1024 ** 3;
@@ -15,7 +16,6 @@ const reserve = 0.5 * gb;
 /** A longer context needs more memory and is rarely used, so it has to be chosen. */
 const defaultContextSize = 8192;
 
-export type Device = 'cpu' | 'gpu';
 export type ModelLimits = Pick<Settings, 'modelMemoryLimitGb' | 'device' | 'contextSize'>;
 
 export interface PlanRequest {

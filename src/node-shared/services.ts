@@ -3,10 +3,11 @@ import type { ExtractionPart, ExtractionResult } from '../shared/domain/extracti
 import type { Gpu } from '../shared/domain/hardware';
 import type { ImportResult } from '../shared/domain/library';
 import type { TextBox } from '../shared/domain/location';
-import type { AddModelsResult, ModelFacts } from '../shared/domain/models';
+import type { AddModelsResult, ModelFacts, ModelKind } from '../shared/domain/models';
 import type { Settings } from '../shared/domain/settings';
 import type { ViewedCells, ViewedPage } from '../shared/domain/viewer';
 import type { AppEvents, EventName, Method, Output, ParsedInput } from '../shared/ipc/contract';
+import type { GenerateRequest, GenerateResult, LoadRequest } from './inference';
 
 export const parserNames = ['parser-1', 'parser-2', 'parser-3', 'parser-4'] as const;
 export type ParserName = (typeof parserNames)[number];
@@ -63,6 +64,13 @@ export type AiService = WorkerService & {
   detectGpu: { input: null; output: Gpu | null };
   /** Describes a model file without loading it. */
   inspectModel: { input: { path: string }; output: ModelFacts };
+  // See `InferenceProvider`.
+  load: { input: LoadRequest; output: void };
+  unload: { input: { kind: ModelKind }; output: void };
+  countTokens: { input: { kind: ModelKind; texts: string[] }; output: number[] };
+  generate: { input: GenerateRequest; output: GenerateResult; event: string };
+  embed: { input: { texts: string[] }; output: Float32Array[] };
+  rank: { input: { query: string; passages: string[] }; output: number[] };
 };
 
 /** A language file of the Tesseract project, which can be compressed. */
