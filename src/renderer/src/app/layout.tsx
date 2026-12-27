@@ -17,6 +17,7 @@ import { type Route, useNavigation } from './navigation';
 const DashboardPage = lazy(() => import('../features/dashboard/dashboard-page'));
 const LibraryPage = lazy(() => import('../features/library/library-page'));
 const ViewerPage = lazy(() => import('../features/viewer/viewer-page'));
+const SummaryPage = lazy(() => import('../features/summary/summary-page'));
 const ChatPage = lazy(() => import('../features/chat/chat-page'));
 const SearchPage = lazy(() => import('../features/search/search-page'));
 const AnalyticsPage = lazy(() => import('../features/analytics/analytics-page'));
@@ -26,6 +27,7 @@ const pages: Record<Route['area'], ComponentType> = {
   home: DashboardPage,
   library: LibraryPage,
   document: ViewerPage,
+  summary: SummaryPage,
   chat: ChatPage,
   search: SearchPage,
   analytics: AnalyticsPage,
@@ -44,7 +46,7 @@ const areas = [
 export function Layout() {
   const { route, navigate } = useNavigation();
   const Page = pages[route.area];
-  const activeArea = route.area === 'document' ? 'library' : route.area;
+  const activeArea = route.area === 'document' || route.area === 'summary' ? 'library' : route.area;
 
   return (
     <div className="flex h-full">

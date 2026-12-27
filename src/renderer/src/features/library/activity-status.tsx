@@ -14,6 +14,7 @@ const stages: Record<string, string> = {
   chunk: 'Indexing',
   embed: 'Preparing search by meaning for',
   reindex: 'Preparing search by meaning',
+  summarise: 'Summarising',
   cleanup: 'Tidying up',
 };
 

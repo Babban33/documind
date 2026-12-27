@@ -288,12 +288,13 @@ export class Library {
       .orderBy(jobs.id)
       .all()
       .map(({ id, kind, progress, name, payload }) => {
-        const path = payload['path'];
+        const { path, name: title } = payload;
+        const described = typeof title === 'string' ? title : '';
         return {
           id,
           kind,
           progress,
-          name: name ?? (typeof path === 'string' ? basename(path) : ''),
+          name: name ?? (typeof path === 'string' ? basename(path) : described),
         };
       });
     const [waiting] = this.#db

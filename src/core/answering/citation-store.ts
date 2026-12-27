@@ -1,11 +1,44 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Citation } from '../../shared/domain/answer';
+import type { StoredCitation } from '../../shared/domain/summaries';
 import type { Database } from '../db/database';
 import { chunks, citations, documents, documentVersions, segments } from '../db/schema';
 import type { Evidence } from './evidence';
 
 /** Below this certainty of text recognition, a person should compare the text with the image. */
 const lowConfidence = 70;
+
+/**
+ * Finds the document, version and certainty of a passage. The document can have been removed or
+ * changed while the model was writing.
+ */
+function trace(db: Pick<Database, 'select'>, { chunkId, documentId, versionNumber }: Evidence) {
+  const version = db
+    .select({ id: documentVersions.id })
+    .from(documentVersions)
+    .where(
+      and(eq(documentVersions.documentId, documentId), eq(documentVersions.number, versionNumber)),
+    )
+    .get();
+  const chunk = db
+    .select({ start: chunks.start, end: chunks.end, boxes: segments.boxes })
+    .from(chunks)
+    .innerJoin(segments, eq(segments.id, chunks.segmentId))
+    .where(and(eq(chunks.id, chunkId), eq(chunks.documentId, documentId)))
+    .get();
+  const recognised = (chunk?.boxes ?? []).filter(
+    (box) =>
+      box.confidence !== undefined &&
+      box.end > (chunk?.start ?? 0) &&
+      box.start < (chunk?.end ?? 0),
+  );
+  const total = recognised.reduce((sum, { confidence = 0 }) => sum + confidence, 0);
+  return {
+    documentId: version ? documentId : null,
+    versionId: version?.id ?? null,
+    confidence: recognised.length > 0 ? total / recognised.length : null,
+  };
+}
 
 /** Stores the passages that an answer refers to, with their text and version. */
 export function saveCitations(
@@ -14,42 +47,41 @@ export function saveCitations(
   cited: Evidence[],
 ): void {
   for (const [index, passage] of cited.entries()) {
-    const { chunkId, documentId, documentName, folderPath, versionNumber, location, text } =
-      passage;
-    const source = db
-      .select({
-        versionId: chunks.versionId,
-        start: chunks.start,
-        end: chunks.end,
-        boxes: segments.boxes,
-      })
-      .from(chunks)
-      .innerJoin(segments, eq(segments.id, chunks.segmentId))
-      // The document can have been removed or changed while the answer was written.
-      .where(and(eq(chunks.id, chunkId), eq(chunks.documentId, documentId)))
-      .get();
-    const recognised = (source?.boxes ?? []).filter(
-      (box) =>
-        box.confidence !== undefined &&
-        box.end > (source?.start ?? 0) &&
-        box.start < (source?.end ?? 0),
-    );
-    const total = recognised.reduce((sum, { confidence = 0 }) => sum + confidence, 0);
+    const { documentName, folderPath, versionNumber, location, text } = passage;
     db.insert(citations)
       .values({
         messageId,
         number: index + 1,
-        documentId: source ? documentId : null,
-        versionId: source?.versionId ?? null,
+        ...trace(db, passage),
         documentName,
         folderPath,
         versionNumber,
         location,
         excerpt: text,
-        confidence: recognised.length > 0 ? total / recognised.length : null,
       })
       .run();
   }
+}
+
+/** Describes the passages for a text that keeps its citations itself. */
+export function toStoredCitations(
+  db: Pick<Database, 'select'>,
+  cited: Evidence[],
+): StoredCitation[] {
+  return cited.map((passage, index) => {
+    const { documentName, folderPath, versionNumber, location, text } = passage;
+    const { documentId, confidence } = trace(db, passage);
+    return {
+      number: index + 1,
+      documentId,
+      documentName,
+      folderPath,
+      versionNumber,
+      location,
+      excerpt: text,
+      lowConfidence: confidence !== null && confidence < lowConfidence,
+    };
+  });
 }
 
 /** Finds the citations of messages, in the order of their numbers. */

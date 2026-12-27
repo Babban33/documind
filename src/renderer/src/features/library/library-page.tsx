@@ -19,6 +19,7 @@ import { ImportIssues } from './import-issues';
 import { useDocuments, useFolders, useLibraryAction } from './library-queries';
 
 export default function LibraryPage() {
+  const { navigate } = useNavigation();
   const everything = useDocuments({}, 0, 0);
   const chooseFiles = useLibraryAction(() => request('import.chooseFiles', {}));
   const chooseFolder = useLibraryAction(() => request('import.chooseFolder', {}));
@@ -28,6 +29,11 @@ export default function LibraryPage() {
   const isEmpty = everything.total === 0 && folders.length === 0;
   const actions = (
     <>
+      {!isEmpty && (
+        <Button onClick={() => navigate({ area: 'summary', scope: 'collection', targetId: 0 })}>
+          Summary
+        </Button>
+      )}
       <Button onClick={() => chooseFolder.mutate()} disabled={isChoosing}>
         <FolderPlus size={16} aria-hidden />
         Add folder
@@ -158,6 +164,10 @@ function FolderHeading({ folder, onRemoved }: { folder: FolderItem; onRemoved: (
               label: 'Ask about this folder',
               onSelect: () =>
                 navigate({ area: 'chat', scope: { folders: [folder], documents: [] } }),
+            },
+            {
+              label: 'Summary',
+              onSelect: () => navigate({ area: 'summary', scope: 'folder', targetId: folderId }),
             },
             { label: 'Look for changes now', onSelect: () => scan.mutate() },
             {

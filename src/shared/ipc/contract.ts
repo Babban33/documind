@@ -20,6 +20,7 @@ import { locationSchema } from '../domain/location';
 import type { AddModelsResult, ModelItem, ModelKind } from '../domain/models';
 import { searchModes, type SearchResponse } from '../domain/search';
 import { type Settings, settingsSchema } from '../domain/settings';
+import { summaryScopes, type SummaryState } from '../domain/summaries';
 import type { OpenedDocument, ViewedCells, ViewedPage, ViewedSegment } from '../domain/viewer';
 import type { ErrorDetails } from '../errors';
 
@@ -38,6 +39,14 @@ const id = z.number().int().positive();
 const version = z.object({ documentId: id, versionNumber: id }).strict();
 const conversation = z.object({ conversationId: id }).strict();
 const documentIds = z.object({ documentIds: z.array(id).min(1) }).strict();
+
+const summaryTarget = z
+  .object({
+    scope: z.enum(summaryScopes),
+    /** A document or folder. Zero for the whole library. */
+    targetId: z.number().int().min(0),
+  })
+  .strict();
 
 /** Every request that the interface can make. The main process rejects anything else. */
 export const contract = {
@@ -62,7 +71,6 @@ export const contract = {
   'activity.cancel': method<void>()(nothing),
 
   'folders.list': method<FolderItem[]>()(nothing),
-  /** Looks for new and changed files in the original folder. */
   /** Looks for new, changed and deleted files. */
   'folders.scan': method<void>()(z.object({ folderId: id }).strict()),
   'folders.watch': method<void>()(z.object({ folderId: id, watched: z.boolean() }).strict()),
@@ -122,6 +130,11 @@ export const contract = {
   /** The last queries, newest first. */
   'search.history': method<string[]>()(nothing),
   'search.clearHistory': method<void>()(nothing),
+
+  'summary.get': method<SummaryState>()(summaryTarget),
+  /** Starts to write a summary, or continues with one that was stopped. */
+  'summary.write': method<void>()(summaryTarget),
+  'summary.stop': method<void>()(summaryTarget),
 
   'chat.list': method<ConversationItem[]>()(nothing),
   'chat.get': method<Conversation>()(conversation),

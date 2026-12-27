@@ -1,12 +1,10 @@
 import { LoaderCircle } from 'lucide-react';
-import { useState } from 'react';
-import { buildSurface } from '@shared/a2ui';
 import type { AnswerStep, ChatMessage } from '@shared/domain/chat';
 import { useNavigation } from '../../app/navigation';
 import { Button } from '../../components/button';
 import { formatNumber } from '../../lib/format';
 import { Markdown } from '../content/markdown';
-import { Surface } from '../content/surface';
+import { Sources } from '../content/sources';
 
 const steps: Record<AnswerStep, string> = {
   understanding: 'Reading your question',
@@ -78,7 +76,7 @@ export function Answer({ message, question, onRetry }: AnswerProps) {
           )}
         </div>
       )}
-      {status !== 'writing' && citations.length > 0 && <Evidence message={message} />}
+      {status !== 'writing' && <Sources id={`evidence_${message.id}`} citations={citations} />}
     </article>
   );
 }
@@ -105,33 +103,4 @@ function Notes({ message: { notes, status } }: { message: ChatMessage }) {
       {line}
     </p>
   ));
-}
-
-/** The exact passages, so that a person can compare them with the answer. */
-function Evidence({ message: { id, citations } }: { message: ChatMessage }) {
-  const [isOpen, setOpen] = useState(false);
-  const count = citations.length === 1 ? '1 source' : `${citations.length} sources`;
-  return (
-    <section aria-label="Sources" className="flex flex-col items-start gap-2">
-      <Button aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
-        {isOpen ? 'Hide' : 'Show'} {count}
-      </Button>
-      {isOpen && (
-        <div className="w-full">
-          <Surface
-            messages={buildSurface(
-              `evidence_${id}`,
-              citations.map(({ number, lowConfidence, isOutdated, ...source }) => ({
-                component: 'EvidenceCard',
-                number,
-                lowConfidence,
-                isOutdated,
-                source,
-              })),
-            )}
-          />
-        </div>
-      )}
-    </section>
-  );
 }

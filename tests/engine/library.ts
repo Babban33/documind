@@ -28,9 +28,10 @@ export async function setUpRealLibrary(
   documents: Record<string, string | string[]>,
   kinds: ModelKind[],
 ) {
-  const { db, library, add } = setUpSearch();
+  const { db, library, add, setPages } = setUpSearch();
+  const documentIds: Record<string, number> = {};
   for (const [name, pages] of Object.entries(documents)) {
-    add({ name, pages: typeof pages === 'string' ? [pages] : pages });
+    documentIds[name] = add({ name, pages: typeof pages === 'string' ? [pages] : pages });
   }
   const provider = new LlamaProvider((error) => console.error(error));
   onTestFinished(() => provider.stop());
@@ -60,5 +61,5 @@ export async function setUpRealLibrary(
       throw error;
     },
   });
-  return { db, library, provider, search, options };
+  return { db, library, provider, search, options, documentIds, setPages };
 }

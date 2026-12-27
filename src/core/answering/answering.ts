@@ -184,7 +184,7 @@ export class Answering {
     if (results.length === 0) return [];
     const texts = [
       ...answerMessages(question, kind, []).map(({ content }) => content),
-      ...tagEvidence(results).map(quoteSource),
+      ...tagEvidence(results).map((passage) => quoteSource(passage)),
     ];
     const { counts, contextSize } = await this.#options.runtime.countTokens('llm', texts, use);
     const [system = 0, user = 0, ...passages] = counts;

@@ -41,7 +41,17 @@ test.each([
   ['A roof exists here [Source 1] [Source S3].', 'A roof exists here [[1]] [[2]].'],
   ['A roof exists here.\n[S1] [S3]\nIn short:', 'A roof exists here. [[1]] [[2]]\nIn short:'],
   ['A roof exists here.\n\n[a.pdf] [C.pdf]', 'A roof exists here. [[1]] [[2]]'],
-  ['*   **S1**: The rent is monthly.', '*   [[1]] The rent is monthly.'],
+  ['* **Lease agreements and their terms**', '* **Lease agreements and their terms**'],
+  ['*   **S1**: The rent is monthly.', '*   The rent is monthly. [[1]]'],
+  ['1. [S1] [S3] The rent is monthly.', '1. The rent is monthly. [[1]] [[2]]'],
+  // Sources with a line of their own belong to the statement next to them.
+  ['The rent is monthly.\n\n**Source:** [S1]', 'The rent is monthly. [[1]]'],
+  ['The rent is monthly.\nSources: S1, S3', 'The rent is monthly. [[1]] [[2]]'],
+  [
+    '**Rent**\n\n* **Source:** [S1]\n    * The rent is monthly.\n    * It is due early.\n* **Source:** [S3]\n    * A roof exists.',
+    '**Rent**\n\n* The rent is monthly. [[1]]\n* It is due early. [[1]]\n* A roof exists. [[2]]',
+  ],
+  ['**Rent**\nSource: [S1]\nThe rent is monthly.', '**Rent**\nThe rent is monthly. [[1]]'],
   ['A roof exists here [S1].\n[NO_ANSWER]', 'A roof exists here [[1]].'],
   ['A roof exists [here](a.pdf) [S1].', 'A roof exists [here](a.pdf) [[1]].'],
   // A source in the middle of a sentence supports all of it, but not the next one.
@@ -239,7 +249,7 @@ test('stores the excerpt and version, which outlast the document', () => {
     documentName: 'scan.pdf',
     versionNumber: 1,
   });
-  const removed = { ...old, chunkId: 999, tag: 2 };
+  const removed = { ...old, documentId: 999, chunkId: 999, tag: 2 };
   saveCitations(db, messageId, [old, removed]);
   const load = () => loadCitations(db, [messageId, 77]).get(messageId);
   const expected = {

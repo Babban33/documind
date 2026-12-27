@@ -69,6 +69,15 @@ export function DocumentDetails({ documentId, actions, onClose }: DocumentDetail
                 Ask about it
               </Button>
             )}
+            {document.versionNumber > 0 && (
+              <Button
+                onClick={() =>
+                  navigate({ area: 'summary', scope: 'document', targetId: document.id })
+                }
+              >
+                Summary
+              </Button>
+            )}
             <Button onClick={() => actions.reprocess([document.id])}>Process again</Button>
             <Button
               variant="danger"

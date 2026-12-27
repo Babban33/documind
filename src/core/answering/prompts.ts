@@ -92,19 +92,23 @@ export function answerMessages(
     { role: 'system', content: answerRules + kindRules[kind] },
     {
       role: 'user',
-      content: `${evidence.map(quoteSource).join('\n\n')}\n\nQuestion: ${question}`,
+      content: `${evidence.map((passage) => quoteSource(passage)).join('\n\n')}\n\nQuestion: ${question}`,
     },
   ];
 }
 
 /** Shows a passage as a quotation. Its text can neither end the quotation nor look like a tag. */
-export function quoteSource({ tag, documentName, folderPath, location, text }: Evidence): string {
+export function quoteSource(
+  { tag, documentName, folderPath, location, text }: Evidence,
+  note?: string,
+): string {
   const path = folderPath ? `${folderPath}/${documentName}` : documentName;
-  const place = `${path}, ${describeLocation(location)}`;
+  const place = [path, describeLocation(location), ...(note ? [note] : [])].join(', ');
   return `<source tag="S${tag}" from="${harmless(place).replaceAll('"', "'")}">\n${harmless(text)}\n</source>`;
 }
 
-const harmless = (text: string) =>
+/** Removes what a model could take for a tag, a refusal or the end of a quotation. */
+export const harmless = (text: string) =>
   text
     // Tags of sources, and the marks between messages in the formats of common models.
     .replace(/<(?=\s*\/?\s*source\b)|<(?=\|)|(?<=\|)>/gi, ' ')

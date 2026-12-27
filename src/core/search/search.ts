@@ -109,16 +109,24 @@ export class Search {
     }
   }
 
+  /** Every passage of a document, from its start to its end. */
+  passages(documentId: number): SearchResult[] {
+    return this.#describe('', this.#chunkIds(documentId));
+  }
+
   /** Passages from the whole length of a document, so that the first few already represent it. */
   sample(documentId: number, limit: number): SearchResult[] {
-    const ids = this.#options.db
+    return this.#describe('', spread(this.#chunkIds(documentId)).slice(0, limit));
+  }
+
+  #chunkIds(documentId: number): number[] {
+    return this.#options.db
       .select({ id: chunks.id })
       .from(chunks)
       .where(eq(chunks.documentId, documentId))
       .orderBy(chunks.ordinal)
       .all()
       .map(({ id }) => id);
-    return this.#describe('', spread(ids).slice(0, limit));
   }
 
   /** Adds the text and source of each passage, and keeps the order. */
