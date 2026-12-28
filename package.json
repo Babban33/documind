@@ -50,6 +50,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sqlite-vec": "0.1.9",
+    "stopword": "3.1.5",
     "tesseract.js-core": "7.0.0",
     "xlsx": "file:vendor/xlsx-0.20.3.tgz",
     "zod": "3.25.76"

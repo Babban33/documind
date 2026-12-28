@@ -5,6 +5,7 @@ import {
   periodLengths,
   type RowFilter,
 } from '../../shared/domain/chart-request';
+import type { TableColumn } from '../../shared/domain/documents';
 import type { TableItem, TableRow } from '../../shared/domain/tables';
 import { type Period, readPeriod } from '../analysis/periods';
 import { isBlank } from '../analysis/values';
@@ -117,6 +118,13 @@ export function findGroupings(
   return { columns: [...found], length };
 }
 
+/** Whether the question contains the whole name of a column. */
+export function namesColumn(question: string, { name }: Pick<TableColumn, 'name'>): boolean {
+  const asked = stemsOf(question);
+  const words = nameOf(name);
+  return words.length > 0 && words.every((word) => asked.includes(word));
+}
+
 /** The number columns whose names have words in common with the question, best first. */
 function findNamedNumbers(question: string, { columns }: Table): number[] {
   const asked = new Set(stemsOf(question));
@@ -151,8 +159,9 @@ const commonWords = new Set(
     `all and are average bar bars calculate chart charts compare count curve develop developed
     development did distribution draw each every for from give graph greatest had has have high
     highest how largest least line lines long low lowest made make many maximum mean minimum much
+    difference differences document documents excel figure figures file files folder
     number numbers one over overall per pie plot point points please relation share shares show
-    single smallest sum table than that the their them there these this those time total totals
+    single smallest spreadsheet spreadsheets sum table tables than that the their them there these this those time total totals
     value values was were what when where which who will with would`,
   ),
 );

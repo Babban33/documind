@@ -68,20 +68,25 @@ export function toStoredCitations(
   db: Pick<Database, 'select'>,
   cited: Evidence[],
 ): StoredCitation[] {
-  return cited.map((passage, index) => {
-    const { documentName, folderPath, versionNumber, location, text } = passage;
-    const { documentId, confidence } = trace(db, passage);
-    return {
-      number: index + 1,
-      documentId,
-      documentName,
-      folderPath,
-      versionNumber,
-      location,
-      excerpt: text,
-      lowConfidence: confidence !== null && confidence < lowConfidence,
-    };
-  });
+  return cited.map((passage, index) => ({ number: index + 1, ...toStoredSource(db, passage) }));
+}
+
+/** Describes one passage with its text and version. */
+export function toStoredSource(
+  db: Pick<Database, 'select'>,
+  passage: Evidence,
+): Omit<StoredCitation, 'number'> {
+  const { documentName, folderPath, versionNumber, location, text } = passage;
+  const { documentId, confidence } = trace(db, passage);
+  return {
+    documentId,
+    documentName,
+    folderPath,
+    versionNumber,
+    location,
+    excerpt: text,
+    lowConfidence: confidence !== null && confidence < lowConfidence,
+  };
 }
 
 /** Finds the citations of messages, in the order of their numbers. */

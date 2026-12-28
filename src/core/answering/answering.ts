@@ -54,7 +54,7 @@ export interface Answer extends CheckedAnswer {
 interface AnsweringOptions {
   runtime: Pick<AiRuntime, 'generate' | 'countTokens'>;
   search: Pick<Search, 'run' | 'sample'>;
-  tables: Pick<TableQuestions, 'answer'>;
+  tables: Pick<TableQuestions, 'answer' | 'compare'>;
   /** Every document that can be used, within the given ones. */
   documentIds: (filter: DocumentFilter) => number[];
   settings: () => Settings;
@@ -124,6 +124,21 @@ export class Answering {
           kind: tableKind,
           meaning,
           coverage: { used: 1, total },
+          lacksTable: null,
+        };
+      }
+    }
+    if (kind === 'comparison') {
+      const compared = await tables.compare(question, documentIds, results);
+      if (compared) {
+        return {
+          status: 'answered',
+          ...compared,
+          isCut: false,
+          evidence: compared.cited,
+          kind,
+          meaning,
+          coverage: { used: compared.cited.length, total },
           lacksTable: null,
         };
       }

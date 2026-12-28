@@ -14,6 +14,25 @@ const provider = new FakeProvider();
 const structured = provider.answer;
 /** Chooses the last column of the first table, for each value of its second column. */
 const choice = { value: 'T1C3', labels: 'T1C2', calculation: 'sum', period: 'none', split: 'none' };
+/** Says about each aspect what the first sentence that contains its name says. */
+function compare(prompt: string, names: string[]): string {
+  const aspects = new Map(
+    [...prompt.matchAll(/^(aspect\d+): (.*)$/gm)].map(([, name = '', aspect = '']) => [
+      name,
+      aspect,
+    ]),
+  );
+  const sentences = [...prompt.matchAll(/<source tag="(\w+)"[^>]*>\n([^]*?)\n<\/source>/g)].flatMap(
+    ([, source, text = '']) => text.split(/(?<=\.)\s+/).map((finding) => ({ source, finding })),
+  );
+  const answers = names.map((name) => {
+    const aspect = (aspects.get(name) ?? '').toLowerCase();
+    const found = sentences.find(({ finding }) => finding.toLowerCase().includes(aspect));
+    return [name, found ? { mentioned: 'yes', ...found } : { mentioned: 'no', source: 'none' }];
+  });
+  return JSON.stringify(Object.fromEntries(answers));
+}
+
 /** Repeats the first source, unless the question contains a word with a special meaning. */
 provider.answer = (request) => {
   const prompt = request.messages.at(-1)?.content ?? '';
@@ -23,6 +42,16 @@ provider.answer = (request) => {
       const isPie = prompt.includes('pie');
       return JSON.stringify({ ...choice, chart: isPie ? 'pie' : 'bar', filters: [] });
     }
+    if ('people' in names) {
+      const people = prompt.match(/[A-Z][a-z]+ [A-Z][a-z]+(?= signed)/g) ?? [];
+      return JSON.stringify({
+        people: [...people, 'Invented Person'],
+        organisations: [],
+        places: [],
+      });
+    }
+    if ('aspects' in names) return JSON.stringify({ aspects: ['Deposit', 'Weather'] });
+    if ('aspect1' in names) return compare(prompt, Object.keys(names));
     return 'kind' in names && prompt.includes('chart')
       ? JSON.stringify({ kind: 'chart' })
       : structured(request);

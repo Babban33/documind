@@ -1,6 +1,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { MoreHorizontal } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { mostCompared } from '@shared/domain/insights';
 import type { DocumentFilter, DocumentItem } from '@shared/domain/library';
 import { useNavigation } from '../../app/navigation';
 import { Button, IconButton } from '../../components/button';
@@ -33,6 +34,7 @@ interface DocumentListProps {
 /** Draws only the rows on screen, so that it stays fast with many thousands of documents. */
 export function DocumentList(props: DocumentListProps) {
   const { filter, selected, onSelect, activeId, onOpenDetails, actions } = props;
+  const { navigate } = useNavigation();
   const scroller = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState({ first: 0, last: 0 });
   const { total, error, retry, documentAt } = useDocuments(filter, range.first, range.last);
@@ -63,13 +65,26 @@ export function DocumentList(props: DocumentListProps) {
 
   return (
     <div className="flex min-h-0 grow flex-col gap-2">
-      <div className="flex h-8 items-center gap-2 text-text-muted">
-        <p>{total === 1 ? '1 document' : `${formatNumber(total)} documents`}</p>
-        {selected.size > 0 && (
+      {/* The actions take several lines in a small window, so that the details never cover them. */}
+      <div className="flex min-h-8 flex-wrap items-center gap-2 text-text-muted">
+        {selected.size === 0 ? (
+          <p>{total === 1 ? '1 document' : `${formatNumber(total)} documents`}</p>
+        ) : (
           <>
-            <p className="pr-2 pl-4 font-medium text-text">
-              {formatNumber(selected.size)} selected
-            </p>
+            <p className="pr-2 font-medium text-text">{formatNumber(selected.size)} selected</p>
+            {selected.size > 1 && (
+              <Button
+                disabled={selected.size > mostCompared}
+                title={
+                  selected.size > mostCompared
+                    ? `Select at most ${mostCompared} documents to compare them.`
+                    : undefined
+                }
+                onClick={() => navigate({ area: 'compare', documentIds: [...selected] })}
+              >
+                Compare
+              </Button>
+            )}
             <Button onClick={() => actions.reprocess([...selected])}>Process again</Button>
             <Button
               variant="danger"

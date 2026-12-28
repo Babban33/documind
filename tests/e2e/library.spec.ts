@@ -60,6 +60,11 @@ test('browses, filters, reprocesses and removes documents', async ({ app, window
   await window.getByLabel('Status').selectOption('All statuses');
   await window.getByRole('checkbox', { name: 'Select all documents in the list' }).click();
   await expect(window.getByText('4 selected')).toBeVisible();
+  // The actions can also be reached in the smallest window, next to the folders and the details.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(960, 640));
+  for (const name of ['Compare', 'Process again', 'Remove']) {
+    await window.getByRole('button', { name }).first().click({ trial: true });
+  }
   await window.getByRole('button', { name: 'Process again' }).first().click();
   await expect(row('budget.txt')).toContainText('Ready');
   await expect(row('broken.pdf')).toContainText('The file is damaged');

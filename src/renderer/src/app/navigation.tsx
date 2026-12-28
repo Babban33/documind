@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, use, useMemo, useState } from 'react';
 import type { Conversation } from '@shared/domain/chat';
+import type { ValueKind } from '@shared/domain/insights';
 import type { DocumentFilter } from '@shared/domain/library';
 import type { SourceLocation } from '@shared/domain/location';
 import type { SearchMode } from '@shared/domain/search';
@@ -14,6 +15,17 @@ export interface SearchTerms {
   query: string;
   mode: SearchMode;
   filter: DocumentFilter;
+}
+
+export interface ExploreView {
+  tab?: 'topics' | 'values' | 'shared';
+  /** Shows only what belongs to this document. */
+  documentId?: number | undefined;
+  folderId?: number | undefined;
+  kind?: ValueKind | undefined;
+  text?: string | undefined;
+  /** The value whose passages are open. */
+  opened?: string | undefined;
 }
 
 export type Route =
@@ -31,6 +43,10 @@ export type Route =
   | { area: 'chat'; conversationId?: number; scope?: Conversation['scope'] }
   | { area: 'search'; terms?: SearchTerms }
   | { area: 'analytics'; tableId?: number }
+  | ({ area: 'explore' } & ExploreView)
+  | { area: 'compare'; documentIds: number[] }
+  /** The text that two documents have in common. */
+  | { area: 'passages'; firstId: number; secondId: number }
   | { area: 'settings' };
 
 interface Navigation {

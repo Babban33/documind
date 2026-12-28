@@ -2,6 +2,10 @@ import { formatNumber } from '@shared/format';
 
 export * from '@shared/format';
 
+/** For example "1 document" and "2,000 documents". */
+export const formatCount = (count: number, noun: string) =>
+  `${formatNumber(count)} ${noun}${count === 1 ? '' : 's'}`;
+
 const compactNumber = new Intl.NumberFormat(undefined, {
   notation: 'compact',
   maximumFractionDigits: 1,

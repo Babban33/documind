@@ -11,12 +11,18 @@ import type {
 } from '../node-shared/services';
 import { startBackgroundProcess } from '../node-shared/worker-process';
 import { DataTables } from './analysis/data-tables';
+import { compareTables } from './analysis/table-comparison';
 import { Answering } from './answering/answering';
 import { isCited } from './answering/citation-store';
 import { TableQuestions } from './answering/table-questions';
 import { Conversations } from './answering/conversations';
 import { openDatabase } from './db/database';
 import { ContentStore } from './db/content-store';
+import { Analysis } from './insights/analysis';
+import { Comparisons } from './insights/comparisons';
+import { FoundValues } from './insights/found-values';
+import { Names } from './insights/names';
+import { Relations } from './insights/relations';
 import { JobQueue } from './jobs/queue';
 import { Extraction } from './library/extraction';
 import { FolderScanner } from './library/folder-scanner';
@@ -129,10 +135,15 @@ const chunking = new Chunking({
   queue: () => queue,
   onChunked: (documentId, versionId) => {
     indexing.add(documentId, versionId);
+    analysis.add(documentId, versionId);
     // Citations show whether their document has changed.
     if (isCited(db, documentId)) chatChanged();
   },
 });
+
+const analysis = new Analysis({ db, queue: () => queue });
+const relations = new Relations(db, library);
+const foundValues = new FoundValues(db, library);
 
 const vectorIndex = new ExactVectorIndex(db);
 const embeddings = new Embeddings({ db, runtime: ai });
@@ -185,6 +196,15 @@ const summaries = new Summaries({
   temperature: () => settings.current.temperature,
 });
 
+const writing = {
+  db,
+  queue: () => queue,
+  runtime: ai,
+  chosenModel: () => models.default('llm'),
+};
+const names = new Names(writing);
+const comparisons = new Comparisons({ ...writing, library, search });
+
 const languages = new Languages(join(config.dataFolder, 'languages'));
 const recognition = new Recognition({
   db,
@@ -230,7 +250,10 @@ const queue: JobQueue = new JobQueue({
     chunk: chunking.job,
     embed: indexing.embedJob,
     reindex: indexing.reindexJob,
+    analyse: analysis.job,
     summarise: summaries.job,
+    names: names.job,
+    compare: comparisons.job,
     // Shares a lane with `import`, so that it never deletes a file that is being added.
     cleanup: {
       lane: 'files',
@@ -238,6 +261,7 @@ const queue: JobQueue = new JobQueue({
         await library.removeUnusedContent();
         vectorIndex.prune();
         summaries.removeUnused();
+        comparisons.removeUnused();
       },
     },
   },
@@ -256,7 +280,10 @@ const visibleWork = [
   'chunk',
   'embed',
   'reindex',
+  'analyse',
   'summarise',
+  'names',
+  'compare',
 ];
 
 const handlers: ServiceHandlers<CoreService> = {
@@ -303,6 +330,7 @@ const handlers: ServiceHandlers<CoreService> = {
   'documents.list': ({ filter, offset, limit }) => library.documents(filter, offset, limit),
   'documents.ids': ({ filter }) => library.documentIds(filter),
   'documents.get': ({ documentId }) => library.document(documentId),
+  'documents.related': ({ documentId }) => relations.related(documentId),
   'documents.remove': ({ documentIds }) => {
     void queue.cancel({ documentIds });
     library.remove(documentIds);
@@ -353,6 +381,28 @@ const handlers: ServiceHandlers<CoreService> = {
   'summary.write': (target) => summaries.write(target),
   'summary.stop': (target) => summaries.stop(target),
 
+  'topics.get': ({ folderId }) => relations.topics(folderId),
+  'shared.list': ({ documentId, offset, limit }) =>
+    relations.sharedTexts({ documentId }, offset, limit),
+  'shared.passages': ({ firstId, secondId }) => relations.passages(firstId, secondId),
+  'values.list': ({ offset, limit, ...filter }) => foundValues.list(filter, offset, limit),
+  'values.sources': ({ kind, key, documentId }) => foundValues.sources(kind, key, documentId),
+  'names.get': ({ documentId }) => names.get(documentId),
+  'names.find': ({ documentId }) => names.find(documentId),
+  'names.stop': ({ documentId }) => names.stop(documentId),
+  'comparison.get': ({ documentIds }) => comparisons.get(documentIds),
+  'comparison.facts': async ({ documentIds }) => {
+    const ids = documentIds.toSorted((a, b) => a - b);
+    const compared = await compareTables(tables, ids);
+    return {
+      fields: foundValues.compare(ids),
+      charts: compared.map(({ chart }) => chart),
+      sharedTexts: relations.sharedTexts({ documentIds: ids }, 0, 10).items,
+    };
+  },
+  'comparison.write': ({ documentIds, aspects }) => comparisons.write(documentIds, aspects),
+  'comparison.stop': ({ documentIds }) => comparisons.stop(documentIds),
+
   'tables.list': ({ offset, limit, ...filter }) => tables.list(filter, offset, limit),
   'tables.get': ({ tableId }) => tables.get(tableId),
   'tables.rows': ({ tableId, offset, limit }) => tables.rows(tableId, offset, limit),
@@ -393,6 +443,7 @@ onConnect((peer, port) => {
     void store.prepare().then(() => {
       queue.start();
       indexing.update();
+      analysis.update();
       scanner.lookForAllChanges();
       watcher.update(library.watchedPaths());
     });
