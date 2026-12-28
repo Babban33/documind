@@ -65,13 +65,13 @@ export function DocumentList(props: DocumentListProps) {
 
   return (
     <div className="flex min-h-0 grow flex-col gap-2">
-      <div className="flex h-8 items-center gap-2 text-text-muted">
-        <p>{total === 1 ? '1 document' : `${formatNumber(total)} documents`}</p>
-        {selected.size > 0 && (
+      {/* The actions take several lines in a small window, so that the details never cover them. */}
+      <div className="flex min-h-8 flex-wrap items-center gap-2 text-text-muted">
+        {selected.size === 0 ? (
+          <p>{total === 1 ? '1 document' : `${formatNumber(total)} documents`}</p>
+        ) : (
           <>
-            <p className="pr-2 pl-4 font-medium text-text">
-              {formatNumber(selected.size)} selected
-            </p>
+            <p className="pr-2 font-medium text-text">{formatNumber(selected.size)} selected</p>
             {selected.size > 1 && (
               <Button
                 disabled={selected.size > mostCompared}
