@@ -1,10 +1,26 @@
 # DocuMind
 
-An offline document intelligence application for Windows and Linux. Documents, search indexes, conversations and AI models stay on your computer.
+DocuMind answers questions about your documents on your own computer. It reads, searches, summarises,
+compares and charts them with local AI models. It never uses a network: no cloud, no accounts, no
+telemetry.
 
-DocuMind is in early development. Progress is tracked in the [milestones](https://github.com/Babban33/documind/milestones).
+It runs on 64-bit Windows and Linux.
 
-Read [how to install it](docs/packaging.md), and [what it protects against](docs/security.md).
+## Getting started
+
+1. [Install DocuMind](docs/packaging.md#installing), or [build it](docs/packaging.md#building).
+2. Get two [model files](docs/ai.md#tested-models), and add them under **Settings → Models**. Import,
+   search by words, tables and charts also work without them.
+3. Add files or a folder in the library, and ask a question in the chat.
+
+## Documentation
+
+| For                      | Read                                                                                                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Everyone                 | [Installation](docs/packaging.md), [models and hardware](docs/ai.md), [known limitations](docs/limitations.md), [release notes](CHANGELOG.md)                                                                 |
+| Security and privacy     | [Security](docs/security.md), [offline verification](docs/offline-verification.md)                                                                                                                            |
+| Developers               | [Development and tests](docs/development.md), [architecture](docs/architecture.md), [database](docs/database.md), [document processing](docs/document-processing.md), [search and answers](docs/ai.md#search) |
+| The state of the project | [Definition of Done](docs/definition-of-done.md)                                                                                                                                                              |
 
 ## Development
 
@@ -36,19 +52,3 @@ npm run dev
 | `npm run models:fetch`  | Download the models used by local tests (4.6 GB)           |
 
 Engine tests that need a model are skipped when it is missing from `models/`. DocuMind itself never downloads models.
-
-## Source layout
-
-| Folder         | Purpose                                                   |
-| -------------- | --------------------------------------------------------- |
-| `src/main`     | Application lifecycle, windows and IPC checks             |
-| `src/preload`  | The API exposed to the interface                          |
-| `src/renderer` | The React interface                                       |
-| `src/core`     | Database, ingestion, search, question answering, analysis |
-| `src/parser`   | Document parsing and OCR                                  |
-| `src/ai`       | Local model inference                                     |
-| `src/shared`   | Types and contracts used by more than one process         |
-
-`src/node-shared` holds code for every process except the interface.
-
-Processes exchange typed messages. ESLint rejects imports from one process folder into another.

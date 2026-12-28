@@ -42,11 +42,12 @@ function Get-Attempts($Path, $Since) {
 
 auditpol /backup /file:$auditBackup | Out-Null
 $nameLogWasOn = (Get-WinEvent -ListLog $nameLog).IsEnabled
+$securityLogSize = (Get-WinEvent -ListLog Security).MaximumSizeInBytes
 try {
   auditpol /set /subcategory:$connections /success:enable /failure:enable | Out-Null
   auditpol /set /subcategory:$processes /success:enable | Out-Null
   wevtutil set-log $nameLog /enabled:true /quiet:true
-  wevtutil set-log Security /maxsize:268435456
+  wevtutil set-log Security "/maxsize:$([Math]::Max($securityLogSize, 256MB))"
   Copy-Item "$env:SystemRoot\System32\curl.exe" $control -Force
   foreach ($path in $program, $control) {
     New-NetFirewallRule -Group $ruleGroup -DisplayName $ruleGroup -Direction Outbound -Action Block -Program $path | Out-Null
@@ -74,5 +75,6 @@ try {
   Remove-NetFirewallRule -Group $ruleGroup -ErrorAction SilentlyContinue
   auditpol /restore /file:$auditBackup | Out-Null
   wevtutil set-log $nameLog "/enabled:$($nameLogWasOn.ToString().ToLower())" /quiet:true
+  wevtutil set-log Security "/maxsize:$securityLogSize"
   Remove-Item $control, $auditBackup -ErrorAction SilentlyContinue
 }

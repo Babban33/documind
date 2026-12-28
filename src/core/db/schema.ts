@@ -526,16 +526,6 @@ export const comparisons = sqliteTable('comparisons', {
   createdAt: createdAt(),
 });
 
-export const charts = sqliteTable('charts', {
-  id: id(),
-  title: text('title').notNull(),
-  tableId: integer('table_id')
-    .notNull()
-    .references(() => dataTables.id, { onDelete: 'cascade' }),
-  specification: json<Record<string, unknown>>('specification').notNull(),
-  createdAt: createdAt(),
-});
-
 // Application
 
 export const settings = sqliteTable('settings', {
