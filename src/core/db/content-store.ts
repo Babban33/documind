@@ -17,6 +17,36 @@ export async function hashFile(path: string, signal?: AbortSignal): Promise<stri
   return hash.digest('hex');
 }
 
+interface CopyOptions {
+  signal?: AbortSignal | undefined;
+  onBytes?: (bytes: number) => void;
+}
+
+/** Copies a file. The hash describes the copy, even if the source changes in the meantime. */
+export async function copyFile(
+  source: string,
+  target: string,
+  { signal, onBytes }: CopyOptions = {},
+): Promise<StoredContent> {
+  const hash = createHash('sha256');
+  let size = 0;
+  const measure = new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      hash.update(chunk);
+      size += chunk.length;
+      onBytes?.(chunk.length);
+      done(null, chunk);
+    },
+  });
+  await pipeline(
+    createReadStream(source),
+    measure,
+    createWriteStream(target),
+    signal ? { signal } : {},
+  );
+  return { hash: hash.digest('hex'), size };
+}
+
 /** Keeps a read-only copy of each original file, named by its SHA-256 hash. */
 export class ContentStore {
   readonly folder: string;
@@ -44,35 +74,20 @@ export class ContentStore {
     return join(this.folder, hash.slice(0, 2), hash);
   }
 
-  /** Copies a file into the store. The hash describes the copy, even if the source changes. */
+  /** Copies a file into the store. */
   async add(source: string, signal?: AbortSignal): Promise<StoredContent> {
     // A file that arrives during the start must not be deleted with the leftovers.
     await this.prepare();
     const temporary = join(this.#incoming, randomUUID());
-    const hash = createHash('sha256');
-    let size = 0;
-    const measure = new Transform({
-      transform(chunk: Buffer, _encoding, done) {
-        hash.update(chunk);
-        size += chunk.length;
-        done(null, chunk);
-      },
-    });
     try {
-      await pipeline(
-        createReadStream(source),
-        measure,
-        createWriteStream(temporary),
-        signal ? { signal } : {},
-      );
-      const digest = hash.digest('hex');
-      const target = this.pathOf(digest);
+      const { hash, size } = await copyFile(source, temporary, { signal });
+      const target = this.pathOf(hash);
       if (!existsSync(target)) {
-        await mkdir(join(this.folder, digest.slice(0, 2)), { recursive: true });
+        await mkdir(join(this.folder, hash.slice(0, 2)), { recursive: true });
         await chmod(temporary, 0o444);
         await moveFile(temporary, target);
       }
-      return { hash: digest, size };
+      return { hash, size };
     } finally {
       await rm(temporary, { force: true, maxRetries: 5 });
     }

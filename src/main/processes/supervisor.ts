@@ -25,6 +25,7 @@ export class Supervisor {
   #core: { process: UtilityProcess; peer: RpcPeer<CoreService> } | undefined;
   #crashes: number[] = [];
   #stopping = false;
+  #isEnding = false;
 
   constructor(options: SupervisorOptions) {
     this.#options = options;
@@ -52,7 +53,23 @@ export class Supervisor {
     child.once('exit', (code) => this.#coreExited(code));
   }
 
-  async stop(): Promise<void> {
+  /** Starts everything again after all processes have closed their files. */
+  async restart(): Promise<void> {
+    await this.#stopAll();
+    this.#workers.clear();
+    this.#crashes = [];
+    if (this.#isEnding) return;
+    this.#stopping = false;
+    this.start();
+  }
+
+  /** Stops everything before the application ends. */
+  stop(): Promise<void> {
+    this.#isEnding = true;
+    return this.#stopAll();
+  }
+
+  async #stopAll(): Promise<void> {
     this.#stopping = true;
     const processes = [...this.#workers.values()];
     if (this.#core) processes.push(this.#core.process);

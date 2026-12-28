@@ -18,6 +18,7 @@ const stages: Record<string, string> = {
   summarise: 'Summarising',
   names: 'Finding names in',
   compare: 'Comparing',
+  backup: 'Making',
   cleanup: 'Tidying up',
 };
 

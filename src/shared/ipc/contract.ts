@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { BackupDetails, BackupState } from '../domain/backup';
 import {
   type ChatMessage,
   chatScopeSchema,
@@ -94,6 +95,20 @@ export const contract = {
   'storage.removeUnusedVersions': method<void>()(nothing),
   /** Deletes the copies of the database that were made before updates. */
   'storage.removeUpdateCopies': method<void>()(nothing),
+  /** Deletes the library that the last restored backup replaced. */
+  'storage.removePrevious': method<void>()(nothing),
+
+  'backup.get': method<BackupState>()(nothing),
+  /** Lets the user choose a folder and starts to copy the library to it. */
+  'backup.create': method<void>()(nothing),
+  'backup.cancel': method<void>()(nothing),
+  /** Lets the user choose a backup and describes it. Returns null if they cancel. */
+  'restore.choose': method<BackupDetails | null>()(nothing),
+  /** Replaces the library with the chosen backup. The window loads again after that. */
+  'restore.start': method<void>()(nothing),
+  /** Brings back the library that the last restored backup replaced. */
+  'restore.goBack': method<void>()(nothing),
+  'restore.cancel': method<void>()(nothing),
 
   /** Lets the user choose files. Returns null if they cancel. The interface never sees paths. */
   'import.chooseFiles': method<ImportResult | null>()(nothing),
@@ -309,6 +324,8 @@ export interface AppEvents {
   'library.changed': Record<string, never>;
   /** A conversation was added, changed or removed. */
   'chat.changed': Record<string, never>;
+  /** How much of a backup was copied and checked, from 0 to 1. */
+  'restore.progress': { value: number };
   /** More of an answer was written. */
   'chat.progress': { conversationId: number; message: ChatMessage };
 }

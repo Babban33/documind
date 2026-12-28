@@ -1,3 +1,4 @@
+import type { BackupDetails } from '../shared/domain/backup';
 import type { DocumentType } from '../shared/domain/documents';
 import type { ExtractionPart, ExtractionResult } from '../shared/domain/extraction';
 import type { Gpu } from '../shared/domain/hardware';
@@ -21,6 +22,11 @@ export type WorkerName = ParserName | 'viewer' | 'recogniser' | 'ai';
 export type HostMethod =
   | 'app.info'
   | 'app.memory'
+  | 'backup.create'
+  | 'restore.choose'
+  | 'restore.start'
+  | 'restore.goBack'
+  | 'restore.cancel'
   | 'import.chooseFiles'
   | 'import.chooseFolder'
   | 'languages.choose'
@@ -35,6 +41,8 @@ export type CoreService = {
 } & {
   /** Adds files and folders. The paths come from the user's own choice in the main process. */
   importPaths: { input: { paths: string[] }; output: ImportResult };
+  /** Makes a backup in a folder that the user chose. */
+  createBackup: { input: { folder: string }; output: void };
   /** Installs a language file that the user chose. */
   addLanguage: { input: { path: string }; output: void };
   /** Adds model files, and every model inside the given folders. */
@@ -72,6 +80,14 @@ export type AiService = WorkerService & {
   generate: { input: GenerateRequest; output: GenerateResult; event: string };
   embed: { input: { texts: string[] }; output: Float32Array[] };
   rank: { input: { query: string; passages: string[] }; output: number[] };
+};
+
+/** What the process that exists only while a backup is restored answers. */
+export type RestoreService = {
+  inspect: { input: { path: string }; output: BackupDetails };
+  /** Copies a backup next to the library and checks it. Sends its progress from 0 to 1. */
+  prepare: { input: { path: string }; output: void; event: number };
+  prepareReturn: { input: null; output: void };
 };
 
 /** A language file of the Tesseract project, which can be compressed. */

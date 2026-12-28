@@ -16,6 +16,8 @@ import { Answering } from './answering/answering';
 import { isCited } from './answering/citation-store';
 import { TableQuestions } from './answering/table-questions';
 import { Conversations } from './answering/conversations';
+import { Backups } from './backup/backups';
+import { finishRestore } from './backup/restore';
 import { openDatabase } from './db/database';
 import { ContentStore } from './db/content-store';
 import { Analysis } from './insights/analysis';
@@ -64,6 +66,9 @@ const chatChanged = () => sendEvent({ name: 'chat.changed', payload: {} });
 
 const workers = new Workers(getHost, (port) => createPeer(port, {}));
 
+// A restored library is put in place before anything uses the old one.
+await finishRestore(config.dataFolder);
+
 const db = openDatabase({
   file: join(config.dataFolder, 'library.db'),
   migrationsFolder: join(config.resourcesFolder, 'drizzle'),
@@ -107,6 +112,12 @@ const ai: AiRuntime = new AiRuntime({
 const store = new ContentStore(join(config.dataFolder, 'originals'));
 const library = new Library(db, store);
 const storage = new Storage(db, config.dataFolder);
+const backups = new Backups({
+  db,
+  store,
+  dataFolder: config.dataFolder,
+  queue: () => queue,
+});
 const importer = new Importer({ db, store, queue: () => queue });
 
 const scanner: FolderScanner = new FolderScanner({
@@ -263,6 +274,7 @@ const queue: JobQueue = new JobQueue({
     summarise: summaries.job,
     names: names.job,
     compare: comparisons.job,
+    backup: backups.job,
     // Shares a lane with `import`, so that it never deletes a file that is being added.
     cleanup: {
       lane: 'files',
@@ -293,6 +305,7 @@ const visibleWork = [
   'summarise',
   'names',
   'compare',
+  'backup',
 ];
 
 const handlers: ServiceHandlers<CoreService> = {
@@ -321,6 +334,11 @@ const handlers: ServiceHandlers<CoreService> = {
     queue.add({ kind: 'cleanup', key: 'cleanup' });
   },
   'storage.removeUpdateCopies': () => storage.removeUpdateCopies(),
+  'storage.removePrevious': () => storage.removePrevious(),
+
+  createBackup: ({ folder }) => backups.start(folder),
+  'backup.get': () => backups.state(),
+  'backup.cancel': () => backups.cancel(),
 
   importPaths: ({ paths }) => importer.importPaths(paths),
   'import.issues': () => library.issues(),
