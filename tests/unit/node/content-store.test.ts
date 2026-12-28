@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { ContentStore } from '../../../src/core/db/content-store';
@@ -50,4 +50,19 @@ test('leaves nothing behind when a copy fails or is cancelled', async () => {
 test('rejects a hash that could point outside the store', async () => {
   const { store } = await setUp();
   expect(() => store.pathOf('../../secret')).toThrow();
+});
+
+test('keeps a file that is added while the folders are still being prepared', async () => {
+  const folder = temporaryFolder();
+  mkdirSync(join(folder, 'content/incoming'), { recursive: true });
+  writeFileSync(join(folder, 'content/incoming/leftover'), 'half a file');
+  writeFileSync(join(folder, 'a.txt'), 'content');
+  const store = new ContentStore(join(folder, 'content'));
+
+  const preparing = store.prepare();
+  const { hash } = await store.add(join(folder, 'a.txt'));
+  await preparing;
+
+  expect(await store.list()).toEqual([hash]);
+  expect(readdirSync(join(folder, 'content/incoming'))).toEqual([]);
 });
