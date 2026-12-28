@@ -2,7 +2,7 @@ import { existsSync, statSync } from 'node:fs';
 import { readdir, stat, statfs } from 'node:fs/promises';
 import { basename, extname, join, resolve } from 'node:path';
 import { and, asc, eq, ne } from 'drizzle-orm';
-import type { Hardware } from '../../shared/domain/hardware';
+import type { Capacity, Hardware } from '../../shared/domain/hardware';
 import type { AddModelsResult, ModelFacts, ModelItem, ModelKind } from '../../shared/domain/models';
 import type { Settings } from '../../shared/domain/settings';
 import { AppError } from '../../shared/errors';
@@ -22,6 +22,8 @@ interface ModelsOptions {
   inspect: (path: string) => Promise<ModelFacts>;
   detectHardware: () => Promise<Hardware>;
   settings: () => Settings;
+  /** Memory of the models that are loaded now, in bytes. */
+  memoryInUse: () => { main: number; gpu: number };
   /** Called before a file is deleted, because a loaded model keeps its file open. */
   unload: (model: Model) => Promise<void>;
 }
@@ -37,7 +39,10 @@ export class Models {
   }
 
   async list(): Promise<ModelItem[]> {
-    const hardware = await this.#options.detectHardware();
+    const hardware = withoutModels(
+      await this.#options.detectHardware(),
+      this.#options.memoryInUse(),
+    );
     const { modelMemoryLimitGb, device } = this.#options.settings();
     const rows = this.#options.db.select().from(models).orderBy(asc(models.name)).all();
     return rows.map((model) => {
@@ -177,6 +182,20 @@ export class Models {
       if (choice) this.setDefault(choice.id);
     }
   }
+}
+
+/** Loaded models make room for others, so their memory does not count as used. */
+function withoutModels(hardware: Hardware, used: { main: number; gpu: number }): Hardware {
+  const add = ({ total, free }: Capacity, amount: number) => ({
+    total,
+    free: Math.min(free + amount, total),
+  });
+  const { memory, gpu } = hardware;
+  return {
+    ...hardware,
+    memory: add(memory, used.main),
+    gpu: gpu && { ...gpu, memory: add(gpu.memory, used.gpu) },
+  };
 }
 
 /** A different size shows that the file was replaced, without reading gigabytes. */

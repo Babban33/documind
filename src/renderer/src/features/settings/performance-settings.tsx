@@ -4,7 +4,7 @@ import type { Settings } from '@shared/domain/settings';
 import { Field, Select } from '../../components/field';
 import { ErrorState, LoadingState } from '../../components/states';
 import { request } from '../../lib/api';
-import { formatMemory, formatNumber, formatSize } from '../../lib/format';
+import { formatCount, formatMemory, formatNumber, formatSize } from '../../lib/format';
 
 interface PerformanceSettingsProps {
   settings: Settings;
@@ -13,6 +13,12 @@ interface PerformanceSettingsProps {
 
 const memoryLimits = [2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256];
 const contextSizes = [2048, 4096, 8192, 16_384, 32_768];
+const idleTimes = [1, 5, 10, 30, 60, 240];
+const wordings = [
+  [0, 'Precise'],
+  [0.2, 'Normal'],
+  [0.7, 'Varied'],
+] as const;
 const gb = 1024 ** 3;
 
 /** Lists the choices, and the current value even if it is not one of them. */
@@ -29,6 +35,11 @@ export function PerformanceSettings({ settings, onChange }: PerformanceSettingsP
     queryKey: ['hardware'],
     queryFn: () => request('hardware.get', {}),
   });
+  const { data: used } = useQuery({
+    queryKey: ['memory'],
+    queryFn: () => request('app.memory', {}),
+    refetchInterval: 5000,
+  });
   if (error) return <ErrorState error={error} onRetry={() => void refetch()} />;
   if (!hardware) return <LoadingState label="Checking this computer" />;
 
@@ -38,7 +49,7 @@ export function PerformanceSettings({ settings, onChange }: PerformanceSettingsP
     <>
       <div className="py-3">
         <h2 className="font-medium">This computer</h2>
-        <HardwareFacts hardware={hardware} />
+        <HardwareFacts hardware={hardware} used={used} />
       </div>
       <Field label="Memory for models" hint="The most memory that all loaded models may use.">
         {(attributes) => (
@@ -110,6 +121,42 @@ export function PerformanceSettings({ settings, onChange }: PerformanceSettingsP
         )}
       </Field>
       <Field
+        label="Keep a model in memory for"
+        hint="After this time without use, a model gives its memory back. The next answer then takes longer to start."
+      >
+        {(attributes) => (
+          <Select
+            {...attributes}
+            value={settings.unloadAfterMinutes}
+            onChange={(event) => onChange({ unloadAfterMinutes: Number(event.target.value) })}
+          >
+            {withCurrent(idleTimes, settings.unloadAfterMinutes).map((minutes) => (
+              <option key={minutes} value={minutes}>
+                {formatCount(minutes, 'minute')}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      <Field
+        label="Wording of answers"
+        hint="Precise answers stay closest to the documents. Varied ones use more different words."
+      >
+        {(attributes) => (
+          <Select
+            {...attributes}
+            value={settings.temperature}
+            onChange={(event) => onChange({ temperature: Number(event.target.value) })}
+          >
+            {wordings.map(([temperature, name]) => (
+              <option key={temperature} value={temperature}>
+                {name}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      <Field
         label="Read the best results again"
         hint="Needs a reranking model. It puts the most relevant passages first, but each search takes several seconds longer on most computers."
       >
@@ -127,12 +174,13 @@ export function PerformanceSettings({ settings, onChange }: PerformanceSettingsP
   );
 }
 
-function HardwareFacts({ hardware }: { hardware: Hardware }) {
+function HardwareFacts({ hardware, used }: { hardware: Hardware; used: number | undefined }) {
   const { os, processor, threads, memory, gpu, freeDisk } = hardware;
   const facts = [
     ['System', os],
     ['Processor', `${processor}, ${threads} threads`],
     ['Memory', `${formatMemory(memory.free)} of ${formatMemory(memory.total)} free`],
+    ...(used === undefined ? [] : [['Used by DocuMind', formatMemory(used)] as const]),
     ['Graphics', gpu ? `${gpu.name}, ${graphicsMemory(gpu)}` : 'None that DocuMind can use'],
     ['Free disk space', formatSize(freeDisk)],
   ];

@@ -31,7 +31,7 @@ async function inspect(path: string): Promise<ModelFacts> {
   };
 }
 
-async function setUp(files: Record<string, string>) {
+async function setUp(files: Record<string, string>, memoryInUse = { main: 0, gpu: 0 }) {
   const root = temporaryFolder();
   const folder = join(root, 'own');
   await mkdir(join(folder, 'more'), { recursive: true });
@@ -50,6 +50,7 @@ async function setUp(files: Record<string, string>) {
     store,
     inspect,
     unload,
+    memoryInUse: () => memoryInUse,
     detectHardware: () =>
       Promise.resolve({
         os: 'Test',
@@ -130,4 +131,15 @@ test('uses a copy after the original is gone', async () => {
   expect(() => models.require('llm')).toThrow(new AppError('MODEL_MISSING'));
   await models.add([join(folder, 'b.gguf')], false);
   expect(await states()).toEqual({ a: 'fits', b: 'fits' });
+});
+
+test('does not count the memory of loaded models as used', async () => {
+  const files = { 'large.gguf': 'llm 9' };
+  const idle = await setUp(files);
+  await idle.models.add([idle.folder], false);
+  expect(await idle.states()).toEqual({ large: 'memory-low' });
+
+  const loaded = await setUp(files, { main: 3 * gb, gpu: 0 });
+  await loaded.models.add([loaded.folder], false);
+  expect(await loaded.states()).toEqual({ large: 'fits' });
 });

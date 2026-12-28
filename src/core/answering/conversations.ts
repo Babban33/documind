@@ -157,6 +157,12 @@ export class Conversations {
     this.#options.onChanged();
   }
 
+  async removeAll(): Promise<void> {
+    await Promise.all([...this.#running.keys()].map((id) => this.stop(id)));
+    this.#options.db.delete(conversations).run();
+    this.#options.onChanged();
+  }
+
   #start(conversationId: number): void {
     const { db, onChanged } = this.#options;
     const { messageId } = db

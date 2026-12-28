@@ -1,7 +1,7 @@
 import { findProblems } from './accessibility';
 import { expect, test } from './application';
 
-const areas = ['Home', 'Library', 'Chat', 'Search', 'Analytics', 'Settings'];
+const areas = ['Home', 'Library', 'Chat', 'Search', 'Explore', 'Analytics', 'Settings'];
 
 test('every area opens with the keyboard and passes accessibility checks', async ({ window }) => {
   const theme = (value: string) =>

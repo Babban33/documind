@@ -208,6 +208,21 @@ test('renames and removes conversations', async () => {
   expect(() => chat.get(id)).toThrow();
 });
 
+test('removes all conversations, even while an answer is written', async () => {
+  const { db, chat, say, ask } = setUp();
+  await say('First');
+  ask.mockImplementation(
+    (_question, options) =>
+      new Promise((_resolve, reject) => {
+        options?.signal?.addEventListener('abort', () => reject(new CancelledError()));
+      }),
+  );
+  chat.ask({ text: 'Second', scope: wholeLibrary });
+  await chat.removeAll();
+  expect(chat.list()).toEqual([]);
+  expect(db.select().from(messages).all()).toEqual([]);
+});
+
 test('keeps the charts of an answer', async () => {
   const { ask, answer, say, create } = setUp();
   const attachments = [{ version: '1.0' }];

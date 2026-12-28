@@ -38,6 +38,8 @@ function createMainWindow(supervisor: Supervisor, log: Logger): BrowserWindow {
   const importPaths = (paths: string[]) => supervisor.core.call('importPaths', { paths });
   const hostHandlers: HostHandlers = {
     'app.info': () => ({ version: app.getVersion(), platform: process.platform }),
+    'app.memory': () =>
+      app.getAppMetrics().reduce((sum, { memory }) => sum + memory.workingSetSize * 1024, 0),
     'import.chooseFiles': async () => {
       const { canceled, filePaths } = await dialog.showOpenDialog(window, {
         properties: ['openFile', 'multiSelections'],
@@ -113,8 +115,9 @@ function start(log: Logger, reportBlocked: (kind: string) => void): void {
     log,
     handlers: {
       isNetworkBlocked: () => isNetworkBlocked(),
-      setTheme: ({ theme }: HostService['setTheme']['input']) => {
+      setAppearance: ({ theme, zoom }: HostService['setAppearance']['input']) => {
         nativeTheme.themeSource = theme;
+        if (!window.isDestroyed()) window.webContents.setZoomFactor(zoom / 100);
       },
       sendEvent: ({ name, payload }: HostService['sendEvent']['input']) => {
         sendEvent(window.webContents, name, payload);

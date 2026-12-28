@@ -1,6 +1,6 @@
 import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { documents as documentsTable, folders } from '../../../src/core/db/schema';
 import { isInside } from '../../../src/core/library/folder-scanner';
 import { setUpLibrary } from './library-set-up';
@@ -26,6 +26,18 @@ test('keeps the folder structure, including empty folders', async () => {
     ['source/a/deep/er', 1],
     ['source', 3],
   ]);
+});
+
+test('reports a folder only when a person adds it for the first time', async () => {
+  const onNewFolder = vi.fn();
+  const { source, write, add, look } = await setUpLibrary({ onNewFolder });
+  await write('a/b/one.txt', 'one');
+  await add(source);
+  expect(onNewFolder.mock.calls).toEqual([[1]]);
+  await write('c/two.txt', 'two');
+  await look();
+  await add(source);
+  expect(onNewFolder).toHaveBeenCalledTimes(1);
 });
 
 test('skips files it cannot use and continues', async () => {

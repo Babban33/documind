@@ -50,7 +50,9 @@ export function NameSearch({ documentId }: { documentId: number }) {
             {data.canContinue ? 'Continue' : 'Find names'}
           </Button>
         ) : (
-          <Button onClick={() => navigate({ area: 'settings' })}>Open the settings</Button>
+          <Button onClick={() => navigate({ area: 'settings', tab: 'models' })}>
+            Open the settings
+          </Button>
         )}
       </div>
     </div>

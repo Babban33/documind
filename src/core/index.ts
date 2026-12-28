@@ -31,6 +31,8 @@ import { Importer } from './library/importer';
 import { Languages } from './library/languages';
 import { Library } from './library/library';
 import { Recognition } from './library/recognition';
+import { readOverview } from './library/overview';
+import { Storage } from './library/storage';
 import { DocumentViewer } from './library/viewer';
 import { HardwareDetector } from './models/hardware';
 import { Models } from './models/models';
@@ -87,6 +89,7 @@ const models: Models = new Models({
   inspect: async (path) => (await workers.get<AiService>('ai')).call('inspectModel', { path }),
   detectHardware: () => hardware.detect(),
   settings: () => settings.current,
+  memoryInUse: () => ai.memoryInUse,
   unload: (model) => ai.release(model),
 });
 
@@ -103,6 +106,7 @@ const ai: AiRuntime = new AiRuntime({
 
 const store = new ContentStore(join(config.dataFolder, 'originals'));
 const library = new Library(db, store);
+const storage = new Storage(db, config.dataFolder);
 const importer = new Importer({ db, store, queue: () => queue });
 
 const scanner: FolderScanner = new FolderScanner({
@@ -110,8 +114,13 @@ const scanner: FolderScanner = new FolderScanner({
   importer,
   queue: () => queue,
   ownFolder: config.dataFolder,
+  onNewFolder: (folderId) => {
+    if (!settings.current.watchNewFolders) return;
+    library.setWatched(folderId, true);
+    watcher.update(library.watchedPaths());
+  },
 });
-const watcher = new FolderWatcher({
+const watcher: FolderWatcher = new FolderWatcher({
   ownFolder: config.dataFolder,
   onChange: (paths) => paths.forEach((path) => scanner.lookForChanges(path)),
   onError: (error) => log.error('watching-failed', error),
@@ -299,8 +308,19 @@ const handlers: ServiceHandlers<CoreService> = {
     return { main, core, parser, ai };
   },
   'settings.get': () => settings.current,
-  'settings.update': (changes) => settings.update(changes),
+  'settings.update': (changes) => {
+    if (changes.keepSearchHistory === false) searchHistory.clear();
+    return settings.update(changes);
+  },
   'hardware.get': () => hardware.detect(),
+  'overview.get': () => readOverview(db),
+
+  'storage.get': () => storage.measure(),
+  'storage.removeUnusedVersions': () => {
+    storage.removeUnusedVersions();
+    queue.add({ kind: 'cleanup', key: 'cleanup' });
+  },
+  'storage.removeUpdateCopies': () => storage.removeUpdateCopies(),
 
   importPaths: ({ paths }) => importer.importPaths(paths),
   'import.issues': () => library.issues(),
@@ -371,7 +391,7 @@ const handlers: ServiceHandlers<CoreService> = {
   },
 
   'search.run': (request) => {
-    searchHistory.add(request.query);
+    if (settings.current.keepSearchHistory) searchHistory.add(request.query);
     return search.run(request);
   },
   'search.history': () => searchHistory.list(),
@@ -420,6 +440,7 @@ const handlers: ServiceHandlers<CoreService> = {
   'chat.stop': ({ conversationId }) => conversations.stop(conversationId),
   'chat.retry': ({ conversationId }) => conversations.retry(conversationId),
   'chat.rename': ({ conversationId, title }) => conversations.rename(conversationId, title),
+  'chat.removeAll': () => conversations.removeAll(),
   'chat.remove': ({ conversationId }) => conversations.remove(conversationId),
 
   'viewer.open': ({ documentId, versionNumber, target }) =>
@@ -436,7 +457,7 @@ onConnect((peer, port) => {
     host = createPeer<HostService>(port, handlers);
     // After a crash, an answer that was being written is stored as stopped.
     chatChanged();
-    settings.watch(({ theme }) => void getHost().call('setTheme', { theme }));
+    settings.watch(({ theme, zoom }) => void getHost().call('setAppearance', { theme, zoom }));
     queue.add({ kind: 'cleanup', key: 'cleanup' });
     void viewer.prepare();
     void modelStore.prepare();

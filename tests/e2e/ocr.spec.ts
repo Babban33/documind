@@ -58,6 +58,7 @@ test('reads the text in an image without a network', async ({ app, window }) => 
   await expect(window.locator('svg text', { hasText: '48213' })).toBeInViewport();
 
   await window.getByRole('button', { name: 'Settings' }).click();
+  await window.getByRole('tab', { name: 'Documents' }).click();
   await expect(window.getByRole('checkbox', { name: 'English' })).toBeChecked();
   await writeFile(join(folder, 'deu.traineddata'), 'not a language');
   await choose(app, [join(folder, 'deu.traineddata')]);

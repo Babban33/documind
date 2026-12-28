@@ -32,6 +32,8 @@ interface ScannerOptions {
   queue: () => JobQueue;
   /** The application's own files, which must never be imported. */
   ownFolder: string;
+  /** Called when a person added a folder that the library did not have. */
+  onNewFolder?: (folderId: number) => void;
 }
 
 type Finding = { file: FoundFile; folderId: number } | { path: string; code: ErrorCode };
@@ -140,7 +142,9 @@ export class FolderScanner {
       if (batch.push(finding) >= batchSize) await store();
     };
 
+    const isNew = this.#idOf(root) === undefined;
     const waiting = [{ path: root, folderId: this.#storeFolder(root, undefined) }];
+    if (isNew) waiting.forEach(({ folderId }) => this.#options.onNewFolder?.(folderId));
     for (const { path: folderPath, folderId } of waiting) {
       try {
         // The system can list files in any order. A fixed one decides which of two equal files is

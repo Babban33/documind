@@ -44,6 +44,10 @@ test('explains what is missing', async ({ window }) => {
   await expect(window.getByRole('heading', { name: 'Add a language model first' })).toBeVisible();
   await window.getByRole('button', { name: 'Open the settings' }).click();
   await expect(window.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  await expect(window.getByRole('tab', { name: 'Models' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
 });
 
 test.describe('with models', () => {

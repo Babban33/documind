@@ -32,6 +32,7 @@ test('replaces stored values that are not valid', () => {
   db.insert(settingsTable)
     .values([
       { key: 'theme', value: 'purple' },
+      { key: 'zoom', value: 1000 },
       { key: 'cpuThreads', value: 3 },
       { key: 'removed', value: true },
     ])

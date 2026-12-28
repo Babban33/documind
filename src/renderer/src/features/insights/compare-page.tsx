@@ -124,7 +124,9 @@ function WrittenComparison({ documentIds, state }: WrittenComparisonProps) {
             A language model can read the documents and compare what they say about each aspect. Add
             one in the settings.
           </p>
-          <Button onClick={() => navigate({ area: 'settings' })}>Open the settings</Button>
+          <Button onClick={() => navigate({ area: 'settings', tab: 'models' })}>
+            Open the settings
+          </Button>
         </div>
       ) : progress !== null ? (
         <div role="group" aria-label="Progress" className="flex max-w-3xl flex-col gap-2">
