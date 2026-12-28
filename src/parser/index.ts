@@ -5,9 +5,10 @@ import type { ParserService } from '../node-shared/services';
 import { startBackgroundProcess } from '../node-shared/worker-process';
 import type { DocumentType } from '../shared/domain/documents';
 import { AppError } from '../shared/errors';
+import { isCancellation } from '../node-shared/rpc';
 import type { Extractor } from './extractor';
 
-const { config, onConnect, createPeer } = startBackgroundProcess('parser');
+const { config, log, onConnect, createPeer } = startBackgroundProcess('parser');
 
 // The user's own work comes first. Only the viewer has someone waiting for it.
 const { PRIORITY_BELOW_NORMAL, PRIORITY_LOW, PRIORITY_NORMAL } = constants.priority;
@@ -47,7 +48,19 @@ const handlers: ServiceHandlers<ParserService> = {
     const load = extractors[type];
     if (!load) throw new AppError('UNSUPPORTED_TYPE');
     const extract = await load();
-    return extract(path, { name, signal, emit, resourcesFolder: config.resourcesFolder });
+    try {
+      return await extract(path, {
+        name,
+        signal,
+        emit,
+        resourcesFolder: config.resourcesFolder,
+      });
+    } catch (error) {
+      if (error instanceof AppError || isCancellation(error)) throw error;
+      // The file has a form that its reader did not expect. Reading it again would not help.
+      log.error('reading-failed', error, { type });
+      throw new AppError('FILE_DAMAGED');
+    }
   },
 };
 

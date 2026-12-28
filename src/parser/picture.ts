@@ -3,7 +3,7 @@ import { createCanvas, type Image, loadImage } from '@napi-rs/canvas';
 import { AppError } from '../shared/errors';
 
 /** A small file can describe an image that would fill the memory. */
-const maximumPixels = 100_000_000;
+export const maximumPicturePixels = 100_000_000;
 
 interface Size {
   width: number;
@@ -66,7 +66,7 @@ export async function openPicture(path: string): Promise<Image> {
   const content = await readFile(path);
   const size = readPictureSize(content);
   if (!size || size.width === 0 || size.height === 0) throw new AppError('FILE_DAMAGED');
-  if (size.width * size.height > maximumPixels) throw new AppError('FILE_TOO_LARGE');
+  if (size.width * size.height > maximumPicturePixels) throw new AppError('FILE_TOO_LARGE');
   try {
     return await loadImage(content);
   } catch (error) {

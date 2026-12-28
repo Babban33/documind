@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { chmod, copyFile, mkdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
 import type { ParserService } from '../../node-shared/services';
 import type { SourceLocation } from '../../shared/domain/location';
@@ -10,10 +10,16 @@ import type {
   ViewedPage,
   ViewedSegment,
 } from '../../shared/domain/viewer';
+import {
+  type DocumentType,
+  supportedExtensions,
+  typesByExtension,
+} from '../../shared/domain/documents';
 import { AppError } from '../../shared/errors';
 import type { ContentStore } from '../db/content-store';
 import type { Database } from '../db/database';
 import { documents, documentVersions, segments } from '../db/schema';
+import { typeFromName } from './file-check';
 import type { Library } from './library';
 
 export interface VersionInput {
@@ -155,10 +161,10 @@ export class DocumentViewer {
 
   /** Other applications get a copy, so that they can never change the stored document. */
   async exportCopy(input: VersionInput): Promise<string> {
-    const { path, name } = this.#version(input);
+    const { path, name, type } = this.#version(input);
     const folder = join(this.#options.copiesFolder, randomUUID());
     await mkdir(folder, { recursive: true });
-    const copy = join(folder, name);
+    const copy = join(folder, safeName(name, type));
     await copyFile(path, copy);
     // Shows the user that changes to this copy do not reach the original.
     await chmod(copy, 0o444);
@@ -210,4 +216,17 @@ export class DocumentViewer {
       this.#idleTimer.unref();
     }
   }
+}
+
+/**
+ * The system chooses the application by the end of the name, so it must fit the type that was
+ * checked. A name comes from the file system, but also from restored backups.
+ */
+function safeName(name: string, type: DocumentType): string {
+  const last = name.split(/[\\/]/).at(-1) ?? '';
+  // Marks that change the direction of text can hide the real end of a name.
+  const plain = last.replace(/[\p{Cc}\p{Cf}<>:"|?*]/gu, '').replace(/[. ]+$/, '');
+  if (typeFromName(plain) === type && plain !== extname(plain)) return plain;
+  const extension = supportedExtensions.find((candidate) => typesByExtension[candidate] === type);
+  return `${plain || 'document'}.${extension ?? 'txt'}`;
 }

@@ -355,7 +355,7 @@ function readAspects({ messages, schema }: GenerateRequest): unknown {
   if (schema && 'properties' in schema && 'aspects' in schema.properties) {
     return { aspects: ['Rent', 'Deposit', 'rent', 'Colour', '  '] };
   }
-  const sources = [...prompt.matchAll(/<source tag="(S\d+)"[^>]*>\n([^]*?)\n<\/source>/g)];
+  const sources = [...prompt.matchAll(/<source tag="(S\d+)"[^>]*>\n> ([^]*?)\n<\/source>/g)];
   return Object.fromEntries(
     [...prompt.matchAll(/^(aspect\d+): (.*)$/gm)].map(([, id, aspect = '']) => {
       const source = sources.find(([, , text = '']) =>

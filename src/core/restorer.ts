@@ -14,7 +14,7 @@ const options = {
 };
 const handlers: ServiceHandlers<RestoreService> = {
   inspect: ({ path }) => inspectBackup(path),
-  prepare: ({ path }, { emit }) => prepareRestore(path, options, emit),
+  prepare: ({ path }, { emit }) => prepareRestore(path, options, (payload) => void emit(payload)),
   prepareReturn: () => prepareReturn(options),
 };
 

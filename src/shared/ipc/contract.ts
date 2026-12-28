@@ -57,7 +57,7 @@ const method =
   <Input extends z.ZodTypeAny>(input: Input): MethodDefinition<Input, Output> => ({ input });
 
 const nothing = z.object({}).strict();
-const id = z.number().int().positive();
+const id = z.number().int().positive().safe();
 const version = z.object({ documentId: id, versionNumber: id }).strict();
 const conversation = z.object({ conversationId: id }).strict();
 const documentIds = z.object({ documentIds: z.array(id).min(1) }).strict();

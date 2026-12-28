@@ -54,6 +54,9 @@ export function openDatabase({ file, migrationsFolder }: DatabaseOptions): Datab
     client.pragma('synchronous = NORMAL');
     client.pragma('foreign_keys = ON');
     client.pragma('busy_timeout = 5000');
+    // Overwrites what is deleted. Otherwise, the text of a removed document stays in the file, and
+    // in its backups, until something else needs the space.
+    client.pragma('secure_delete = ON');
 
     const available = readMigrationFiles({ migrationsFolder }).length;
     const applied = countAppliedMigrations(client);

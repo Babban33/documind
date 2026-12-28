@@ -101,10 +101,10 @@ export async function emitGroups(
     segments.push(toSegment(group));
     if (segments.length < segmentsInPart) continue;
     signal.throwIfAborted();
-    emit({ progress: group.last / total, segments });
+    await emit({ progress: group.last / total, segments });
     segments = [];
     // Lets a cancellation arrive.
     await new Promise((resolve) => setImmediate(resolve));
   }
-  emit({ progress: 1, segments });
+  await emit({ progress: 1, segments });
 }

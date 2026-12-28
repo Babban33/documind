@@ -15,6 +15,7 @@ import type { TextBox } from '../shared/domain/location';
 import { AppError } from '../shared/errors';
 import { cleanText, type Extractor } from './extractor';
 import { findLayoutTables, type LayoutTable } from './layout-tables';
+import { maximumPicturePixels } from './picture';
 import { emitTable } from './tables';
 
 const maximumPages = 5000;
@@ -44,6 +45,8 @@ export async function openPdf(path: string): Promise<PDFDocumentProxy> {
       useSystemFonts: false,
       stopAtErrors: false,
       verbosity: 0,
+      // Larger pictures are left out. A small file can describe one that would fill the memory.
+      maxImageSize: maximumPicturePixels,
     }).promise;
   } catch (error) {
     if (error instanceof Error && error.name === 'PasswordException') {
@@ -82,7 +85,7 @@ export const extractPdf: Extractor = async (path, context) => {
         unreadable += 1;
       }
       // Pages without text are kept, so that the viewer and text recognition know about them.
-      emit({ progress: number / numPages, segments: [segment] });
+      await emit({ progress: number / numPages, segments: [segment] });
       for (const { title, grid, excerpts } of tables) {
         const name = title ?? `Table on page ${number}`;
         const sources = excerpts.map((excerpt) => ({ sourceRow: null, excerpt }));
@@ -154,7 +157,10 @@ async function readPage(
       const gap = previous ? box.y - previous.bottom : 0;
       if (previous && gap > previous.height * 0.9 && text.endsWith('\n')) text += '\n';
       previous = { bottom: box.y + box.height, height: box.height };
-      boxes.push({ start: text.length, end: text.length + content.length, ...box });
+      // A damaged font or matrix can give numbers that are no positions.
+      if ([box.x, box.y, box.width, box.height].every(Number.isFinite)) {
+        boxes.push({ start: text.length, end: text.length + content.length, ...box });
+      }
     }
     text += content;
     if (item.hasEOL) text += '\n';

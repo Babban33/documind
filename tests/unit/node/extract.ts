@@ -15,7 +15,10 @@ export async function extractWith(
   const parts: ExtractionPart[] = [];
   const result = await extractor(path, {
     signal: options.signal ?? new AbortController().signal,
-    emit: (part) => parts.push(part),
+    emit: (part) => {
+      parts.push(part);
+      return Promise.resolve();
+    },
     name: 'file.name',
     resourcesFolder: '',
   });

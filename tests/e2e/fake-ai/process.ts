@@ -35,7 +35,8 @@ function compare(prompt: string, names: string[]): string {
 
 /** Repeats the first source, unless the question contains a word with a special meaning. */
 provider.answer = (request) => {
-  const prompt = request.messages.at(-1)?.content ?? '';
+  // Without the marks in front of quoted lines.
+  const prompt = (request.messages.at(-1)?.content ?? '').replace(/^> /gm, '');
   if (request.schema) {
     const names = 'properties' in request.schema ? request.schema.properties : {};
     if ('labels' in names) {
@@ -60,6 +61,8 @@ provider.answer = (request) => {
   provider.pause = question.includes('slowly') ? 50 : 0;
   if (question.includes('slowly')) return 'Word '.repeat(500);
   if (question.includes('unknown')) return 'NO_ANSWER';
+  // An engine can put what it was given into the message of an error.
+  if (question.includes('fails')) throw new Error(prompt);
   const [, source = ''] = /<source[^>]*>\n([^]*?)\n<\/source>/.exec(prompt) ?? [];
   return `${source} [S1]`;
 };
@@ -79,7 +82,8 @@ const handlers: ServiceHandlers<AiService> = {
   load: (request) => provider.load(request),
   unload: ({ kind }) => provider.unload(kind),
   countTokens: ({ kind, texts }) => provider.countTokens(kind, texts),
-  generate: (request, { signal, emit }) => provider.generate(request, { signal, onText: emit }),
+  generate: (request, { signal, emit }) =>
+    provider.generate(request, { signal, onText: (text) => void emit(text) }),
   embed: ({ texts }) => provider.embed(texts),
   rank: ({ query, passages }) => provider.rank(query, passages),
 };

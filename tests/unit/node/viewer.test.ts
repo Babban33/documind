@@ -1,6 +1,6 @@
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { chmod, readFile, stat, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, join, relative, sep } from 'node:path';
 import { expect, test, vi } from 'vitest';
 import * as XLSX from 'xlsx';
 import { documents, documentVersions, segments } from '../../../src/core/db/schema';
@@ -168,6 +168,26 @@ test('other applications get a copy and cannot change the stored document', asyn
   await chmod(copy, 0o444);
   await viewer.prepare();
   await expect(stat(copy)).rejects.toThrow();
+});
+
+test.each([
+  ['..\\..\\Startup\\run.bat', 'run.bat.txt'],
+  ['../../run.sh', 'run.sh.txt'],
+  ['C:\\Windows\\notes.txt', 'notes.txt'],
+  // The marks turn the end of the name around, so that it looks like "invoice_exe.txt".
+  ['invoice_\u202etxt.exe', 'invoice_txt.exe.txt'],
+  ['page.html', 'page.html.txt'],
+  ['notes.txt.lnk. ', 'notes.txt.lnk.txt'],
+  ['', 'document.txt'],
+  ['..', 'document.txt'],
+])('a copy of "%s" is a text file in its own folder', async (name, expected) => {
+  const { db, viewer, write, add, copiesFolder } = await setUpViewer();
+  await add(await write('notes.txt', 'Original'));
+  // The file system gives no such names, but a restored backup can.
+  db.update(documents).set({ name }).run();
+  const copy = await viewer.exportCopy({ documentId: 1, versionNumber: 1 });
+  expect(basename(copy)).toBe(expected);
+  expect(relative(copiesFolder, copy).split(sep)).toHaveLength(2);
 });
 
 test('stops the process when a page takes too long', async () => {

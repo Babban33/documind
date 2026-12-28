@@ -12,9 +12,15 @@ export interface RpcPort {
 export interface CallContext<Event = unknown> {
   /** Aborted when the caller cancels or disconnects. */
   signal: AbortSignal;
-  /** Sends an intermediate result to the caller. */
-  emit: (payload: Event) => void;
+  /**
+   * Sends an intermediate result to the caller. Wait for the promise before the next large one, so
+   * that results do not fill the memory of a caller that is slower than the sender.
+   */
+  emit: (payload: Event) => Promise<void>;
 }
+
+/** How many intermediate results of one call can be on their way. */
+const maximumEventsOnTheirWay = 8;
 
 /** Maps each method name to its input and output. */
 export type Service = Record<string, { input: unknown; output: unknown; event?: unknown }>;
@@ -35,6 +41,7 @@ type Message =
   | { type: 'call'; id: number; method: string; input: unknown }
   | { type: 'cancel'; id: number }
   | { type: 'event'; id: number; payload: unknown }
+  | { type: 'received'; id: number }
   | { type: 'result'; id: number; value: unknown }
   | { type: 'error'; id: number; code: ErrorCode; cancelled: boolean };
 
@@ -42,6 +49,13 @@ interface PendingCall {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
   onEvent: ((payload: never) => void) | undefined;
+}
+
+interface RunningCall {
+  controller: AbortController;
+  eventsOnTheirWay: number;
+  /** Continues a sender that waits until the caller has handled its events. */
+  onReceived?: (() => void) | undefined;
 }
 
 export class CancelledError extends Error {
@@ -61,7 +75,7 @@ export class RpcPeer<Remote extends Service> {
   readonly #handlers: Record<string, (input: never, context: CallContext) => unknown>;
   readonly #reportFailure: (method: string, error: unknown) => void;
   readonly #pending = new Map<number, PendingCall>();
-  readonly #running = new Map<number, AbortController>();
+  readonly #running = new Map<number, RunningCall>();
   readonly #closed = Promise.withResolvers<void>();
   #nextId = 1;
   #isClosed = false;
@@ -120,12 +134,23 @@ export class RpcPeer<Remote extends Service> {
       return;
     }
     if (message.type === 'cancel') {
-      this.#running.get(message.id)?.abort(new CancelledError());
+      this.#running.get(message.id)?.controller.abort(new CancelledError());
+      return;
+    }
+    if (message.type === 'received') {
+      const call = this.#running.get(message.id);
+      if (!call) return;
+      call.eventsOnTheirWay -= 1;
+      call.onReceived?.();
       return;
     }
     const pending = this.#pending.get(message.id);
     if (message.type === 'event') {
-      pending?.onEvent?.(message.payload as never);
+      try {
+        pending?.onEvent?.(message.payload as never);
+      } finally {
+        this.#send({ type: 'received', id: message.id });
+      }
       return;
     }
     this.#pending.delete(message.id);
@@ -135,13 +160,14 @@ export class RpcPeer<Remote extends Service> {
 
   async #run(id: number, method: string, input: unknown): Promise<void> {
     const controller = new AbortController();
-    this.#running.set(id, controller);
+    const call: RunningCall = { controller, eventsOnTheirWay: 0 };
+    this.#running.set(id, call);
     try {
       const handler = Object.hasOwn(this.#handlers, method) ? this.#handlers[method] : undefined;
       if (!handler) throw new Error('Unknown method');
       const value = await handler(input as never, {
         signal: controller.signal,
-        emit: (payload) => this.#send({ type: 'event', id, payload }),
+        emit: (payload) => this.#emit(id, call, payload),
       });
       this.#send({ type: 'result', id, value });
     } catch (error) {
@@ -154,12 +180,23 @@ export class RpcPeer<Remote extends Service> {
     }
   }
 
+  async #emit(id: number, call: RunningCall, payload: unknown): Promise<void> {
+    this.#send({ type: 'event', id, payload });
+    call.eventsOnTheirWay += 1;
+    while (call.eventsOnTheirWay >= maximumEventsOnTheirWay && !this.#isClosed) {
+      await new Promise<void>((resolve) => (call.onReceived = resolve));
+    }
+  }
+
   #disconnect(): void {
     if (this.#isClosed) return;
     this.#isClosed = true;
     for (const { reject } of this.#pending.values()) reject(new AppError('UNAVAILABLE'));
     this.#pending.clear();
-    for (const controller of this.#running.values()) controller.abort(new CancelledError());
+    for (const { controller, onReceived } of this.#running.values()) {
+      controller.abort(new CancelledError());
+      onReceived?.();
+    }
     this.#closed.resolve();
   }
 }

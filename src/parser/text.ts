@@ -71,9 +71,11 @@ function markdownBlocks(lines: string[]): MarkdownBlock[] {
       fence = mark;
       return { text, position, isCode: true };
     }
-    const heading = /^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$/.exec(text);
+    const heading = /^ {0,3}(#{1,6})\s+(\S.*)$/.exec(text);
     if (heading?.[1] && heading[2]) {
-      return { text: heading[2], position, headingLevel: heading[1].length };
+      // A heading can also end with these marks, after a space.
+      const title = heading[2].trimEnd().replace(/\s#+$/, '').trimEnd();
+      return { text: title, position, headingLevel: heading[1].length };
     }
     // The other form of heading has a line of = or - under the text.
     const underline = /^ {0,3}(=+|-{2,})\s*$/.exec(lines[index + 1] ?? '')?.[1];
@@ -97,7 +99,7 @@ const cellsOf = (line: string) =>
         .trim(),
     );
 
-const isDivider = (line: string) => /^\s*\|?(?:\s*:?-+:?\s*\|)+(?:\s*:?-+:?\s*)?$/.test(line);
+const isDivider = (line: string) => /^\|?(?:\s*:?-+:?\s*\|)+(?:\s*:?-+:?)?$/.test(line.trim());
 
 /** Finds tables by the line of dashes below their column names. */
 function* markdownTables(blocks: MarkdownBlock[]): Generator<FoundTable> {

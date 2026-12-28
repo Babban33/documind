@@ -16,7 +16,8 @@ const handlers: ServiceHandlers<AiService> = {
   load: (request) => provider.load(request),
   unload: ({ kind }) => provider.unload(kind),
   countTokens: ({ kind, texts }) => provider.countTokens(kind, texts),
-  generate: (request, { signal, emit }) => provider.generate(request, { signal, onText: emit }),
+  generate: (request, { signal, emit }) =>
+    provider.generate(request, { signal, onText: (text) => void emit(text) }),
   embed: ({ texts }) => provider.embed(texts),
   rank: ({ query, passages }) => provider.rank(query, passages),
 };

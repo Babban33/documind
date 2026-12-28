@@ -13,7 +13,7 @@ function answer({ messages }: GenerateRequest): string {
   const prompt = messages.at(-1)?.content ?? '';
   const notes = /<notes>\n([^]*)\n<\/notes>/.exec(prompt)?.[1];
   if (notes) return notes;
-  return [...prompt.matchAll(/<source tag="(S\d+)"[^>]*>\n([^.]*\.)/g)]
+  return [...prompt.matchAll(/<source tag="(S\d+)"[^>]*>\n> ([^.]*\.)/g)]
     .map(([, tag, text]) => `- ${text} [${tag}]`)
     .join('\n');
 }
@@ -220,8 +220,8 @@ test('summarises what changed between two versions', async () => {
   const target: Target = { scope: 'change', targetId };
   const { summary, hasChanges } = await write(target);
   expect(hasChanges).toBe(true);
-  expect(tasks()[0]).toContain('old text">\nThe rent is 900 euros.');
-  expect(tasks()[0]).toContain('new text">\nThe rent is 950 euros.');
+  expect(tasks()[0]).toContain('old text">\n> The rent is 900 euros.');
+  expect(tasks()[0]).toContain('new text">\n> The rent is 950 euros.');
   expect(tasks()[0]).not.toContain('Rent agreement');
   expect(summary).toMatchObject({ fromVersion: 1, versionNumber: 2, outdated: null });
   // Text that is only repeated says which version it is from.
