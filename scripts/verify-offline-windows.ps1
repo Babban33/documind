@@ -7,7 +7,8 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 
 $program = (Resolve-Path 'release/win-unpacked/DocuMind.exe').Path
-$control = Join-Path $env:TEMP 'documind-control.exe'
+# Not in the temporary folder, whose path can have a short form that the firewall refuses.
+$control = Join-Path (Resolve-Path 'release').Path 'offline-control.exe'
 $ruleGroup = 'DocuMind offline test'
 # Names of audit settings depend on the language of Windows, their identifiers do not.
 $connections = '{0CCE9226-69AE-11D9-BED3-505054503030}'

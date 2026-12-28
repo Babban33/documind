@@ -34,6 +34,12 @@ table inet watch {
   }
 }
 RULES
+# Shows which names were asked for.
+lookups=$(mktemp)
+tcpdump -i any -nn -l 'udp dst port 53 or tcp dst port 53' >"$lookups" 2>/dev/null &
+trap 'kill %1 2>/dev/null; rm -f "$lookups"' EXIT
+sleep 2
+
 attempts() { nft list counter inet watch attempts | grep -oP 'packets \K\d+'; }
 as_user() { runuser -u "$TEST_USER" -- env "PATH=$PATH" "HOME=$HOME" "$@"; }
 
@@ -43,13 +49,18 @@ control=$(attempts)
 [ "$control" -ge 2 ] || { echo 'Attempts are not recorded'; exit 1; }
 nft reset counters >/dev/null
 nft flush set inet watch seen4
+sleep 1
+: >"$lookups"
 echo "Control: curl caused $control recorded packets."
 
-as_user xvfb-run --auto-servernum npm run test:packaged -- full-flow
+# Not through npm, which itself looks for updates.
+as_user xvfb-run --auto-servernum node node_modules/@playwright/test/cli.js test \
+  --config playwright.packaged.config.ts full-flow
 
 found=$(attempts)
 echo "The application caused $found recorded packets."
 if [ "$found" -ne 0 ]; then
   nft list table inet watch
+  cat "$lookups"
   exit 1
 fi
