@@ -28,9 +28,12 @@ export interface ExploreView {
   opened?: string | undefined;
 }
 
+export const settingsTabs = ['general', 'models', 'documents', 'storage', 'privacy'] as const;
+export type SettingsTab = (typeof settingsTabs)[number];
+
 export type Route =
   | { area: 'home' }
-  | { area: 'library'; folderId?: number }
+  | { area: 'library'; folderId?: number; status?: DocumentFilter['status'] }
   | {
       area: 'document';
       documentId: number;
@@ -47,7 +50,7 @@ export type Route =
   | { area: 'compare'; documentIds: number[] }
   /** The text that two documents have in common. */
   | { area: 'passages'; firstId: number; secondId: number }
-  | { area: 'settings' };
+  | { area: 'settings'; tab?: SettingsTab };
 
 interface Navigation {
   route: Route;

@@ -93,7 +93,7 @@ function Content({ state, target }: { state: SummaryState; target: Target }) {
       <EmptyState
         title="Add a language model first"
         action={
-          <Button variant="primary" onClick={() => navigate({ area: 'settings' })}>
+          <Button variant="primary" onClick={() => navigate({ area: 'settings', tab: 'models' })}>
             Open the settings
           </Button>
         }

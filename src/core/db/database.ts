@@ -9,6 +9,8 @@ import { AppError } from '../../shared/errors';
 import * as schema from './schema';
 
 const backupsToKeep = 3;
+/** Inside the folder of the database. */
+export const updateCopiesFolder = 'migration-backups';
 
 export type Database = BetterSQLite3Database<typeof schema> & { $client: BetterSqlite3.Database };
 
@@ -31,7 +33,7 @@ function countAppliedMigrations(client: BetterSqlite3.Database): number {
 }
 
 function backUp(client: BetterSqlite3.Database, file: string): void {
-  const folder = join(dirname(file), 'migration-backups');
+  const folder = join(dirname(file), updateCopiesFolder);
   mkdirSync(folder, { recursive: true });
   const name = `${new Date().toISOString().replace(/[:.]/g, '-')}.db`;
   client.prepare('VACUUM INTO ?').run(join(folder, name));

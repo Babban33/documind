@@ -23,7 +23,9 @@ import {
 import type { RecognitionLanguage } from '../domain/languages';
 import { locationSchema } from '../domain/location';
 import type { AddModelsResult, ModelItem, ModelKind } from '../domain/models';
+import type { Overview } from '../domain/overview';
 import { searchModes, type SearchResponse } from '../domain/search';
+import type { StorageUse } from '../domain/storage';
 import { type Settings, settingsSchema } from '../domain/settings';
 import { summaryScopes, type SummaryState } from '../domain/summaries';
 import type { TableItem, TablePage, TableRow, TableSummary, Trend } from '../domain/tables';
@@ -76,6 +78,9 @@ const document = z.object({ documentId: id }).strict();
 /** Every request that the interface can make. The main process rejects anything else. */
 export const contract = {
   'app.info': method<{ version: string; platform: string }>()(nothing),
+  /** Bytes of memory that all processes of the application use now. */
+  'app.memory': method<number>()(nothing),
+  'overview.get': method<Overview>()(nothing),
   /** Attempts a connection from each process and reports whether it was refused. */
   'privacy.check': method<{ main: boolean; core: boolean; parser: boolean; ai: boolean }>()(
     nothing,
@@ -83,6 +88,12 @@ export const contract = {
   'settings.get': method<Settings>()(nothing),
   'settings.update': method<Settings>()(settingsSchema.partial()),
   'hardware.get': method<Hardware>()(nothing),
+
+  'storage.get': method<StorageUse>()(nothing),
+  /** Deletes earlier versions of documents that no stored text refers to. */
+  'storage.removeUnusedVersions': method<void>()(nothing),
+  /** Deletes the copies of the database that were made before updates. */
+  'storage.removeUpdateCopies': method<void>()(nothing),
 
   /** Lets the user choose files. Returns null if they cancel. The interface never sees paths. */
   'import.chooseFiles': method<ImportResult | null>()(nothing),
@@ -264,6 +275,7 @@ export const contract = {
   /** Writes the last answer again. */
   'chat.retry': method<void>()(conversation),
   'chat.rename': method<void>()(conversation.extend({ title: z.string().trim().min(1).max(200) })),
+  'chat.removeAll': method<void>()(nothing),
   'chat.remove': method<void>()(conversation),
 
   /** Describes one version of a document, and finds where a location is in its text. */

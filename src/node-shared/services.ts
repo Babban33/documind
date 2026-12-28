@@ -20,6 +20,7 @@ export type WorkerName = ParserName | 'viewer' | 'recogniser' | 'ai';
 /** Requests from the interface that the main process answers itself. */
 export type HostMethod =
   | 'app.info'
+  | 'app.memory'
   | 'import.chooseFiles'
   | 'import.chooseFolder'
   | 'languages.choose'
@@ -47,7 +48,7 @@ export type HostService = {
   startWorker: { input: { name: WorkerName }; output: void };
   stopWorker: { input: { name: WorkerName }; output: void };
   isNetworkBlocked: { input: null; output: boolean };
-  setTheme: { input: { theme: Settings['theme'] }; output: void };
+  setAppearance: { input: Pick<Settings, 'theme' | 'zoom'>; output: void };
   sendEvent: {
     input: { [E in EventName]: { name: E; payload: AppEvents[E] } }[EventName];
     output: void;

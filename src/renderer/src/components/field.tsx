@@ -19,6 +19,26 @@ interface FieldProps {
   children: (attributes: { id: string; 'aria-describedby'?: string }) => ReactNode;
 }
 
+interface ActionFieldProps {
+  title: string;
+  children: ReactNode;
+  /** The button. It needs a name that is clear without the title. */
+  action: ReactNode;
+}
+
+/** An action with its explanation on the left and its button on the right. */
+export function ActionField({ title, children, action }: ActionFieldProps) {
+  return (
+    <section aria-label={title} className="flex items-start justify-between gap-8 py-3">
+      <div className="max-w-prose">
+        <h2 className="font-medium">{title}</h2>
+        <p className="text-text-muted">{children}</p>
+      </div>
+      {action}
+    </section>
+  );
+}
+
 /** A setting with its name and explanation on the left and its control on the right. */
 export function Field({ label, hint, children }: FieldProps) {
   const id = useId();

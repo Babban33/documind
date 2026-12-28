@@ -1,4 +1,4 @@
-import { FilePlus, FolderPlus, MoreHorizontal } from 'lucide-react';
+import { MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import type { DocumentFilter, FolderItem } from '@shared/domain/library';
 import { useNavigation } from '../../app/navigation';
@@ -9,6 +9,7 @@ import { Menu } from '../../components/menu';
 import { Page } from '../../components/page';
 import { EmptyState, ErrorState, LoadingState } from '../../components/states';
 import { request } from '../../lib/api';
+import { AddButtons, useAddDocuments } from './add-documents';
 import { useDocumentActions } from './document-actions';
 import { DocumentDetails } from './document-details';
 import { DocumentList } from './document-list';
@@ -19,12 +20,10 @@ import { ImportIssues } from './import-issues';
 import { useDocuments, useFolders, useLibraryAction } from './library-queries';
 
 export default function LibraryPage() {
-  const { navigate } = useNavigation();
+  const { route, navigate } = useNavigation();
+  const status = route.area === 'library' ? route.status : undefined;
   const everything = useDocuments({}, 0, 0);
-  const chooseFiles = useLibraryAction(() => request('import.chooseFiles', {}));
-  const chooseFolder = useLibraryAction(() => request('import.chooseFolder', {}));
-  const isChoosing = chooseFiles.isPending || chooseFolder.isPending;
-  const chooseError = chooseFiles.error ?? chooseFolder.error;
+  const add = useAddDocuments();
   const folders = useFolders().data ?? [];
   const isEmpty = everything.total === 0 && folders.length === 0;
   const actions = (
@@ -34,20 +33,13 @@ export default function LibraryPage() {
           Summary
         </Button>
       )}
-      <Button onClick={() => chooseFolder.mutate()} disabled={isChoosing}>
-        <FolderPlus size={16} aria-hidden />
-        Add folder
-      </Button>
-      <Button variant="primary" onClick={() => chooseFiles.mutate()} disabled={isChoosing}>
-        <FilePlus size={16} aria-hidden />
-        Add files
-      </Button>
+      <AddButtons add={add} />
     </>
   );
   const messages = (
     <>
       <ImportIssues />
-      {chooseError && <ErrorState error={chooseError} />}
+      {add.error && <ErrorState error={add.error} />}
     </>
   );
 
@@ -70,7 +62,7 @@ export default function LibraryPage() {
                 <LoadingState />
               </div>
             ) : (
-              <Browser folders={folders} />
+              <Browser key={status} folders={folders} />
             )}
           </div>
         )}
@@ -82,7 +74,9 @@ export default function LibraryPage() {
 /** Folders on the left, their documents in the middle and details on the right. */
 function Browser({ folders }: { folders: FolderItem[] }) {
   const { route, navigate } = useNavigation();
-  const [filter, setFilter] = useState<Omit<DocumentFilter, 'folderId'>>({});
+  const [filter, setFilter] = useState<Omit<DocumentFilter, 'folderId'>>(() =>
+    route.area === 'library' && route.status ? { status: route.status } : {},
+  );
   const [detailsId, setDetailsId] = useState<number>();
   // The folder can disappear while it is open.
   const folder =

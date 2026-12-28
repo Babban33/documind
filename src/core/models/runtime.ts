@@ -34,7 +34,10 @@ interface Loaded {
   /** Identifies the model and the settings that it was loaded with. */
   key: string;
   request: LoadRequest;
+  /** Main memory in bytes. */
   memory: number;
+  /** Memory of the graphics processor in bytes. */
+  gpuMemory: number;
 }
 
 /** Loads the chosen models when they are needed and frees their memory when they are not. */
@@ -78,6 +81,15 @@ export class AiRuntime {
       counts: await this.#options.provider.countTokens(kind, texts),
       contextSize: request.contextSize,
     }));
+  }
+
+  /** Memory that becomes free when the loaded models are not needed any more. */
+  get memoryInUse(): { main: number; gpu: number } {
+    const loaded = [...this.#loaded.values()];
+    return {
+      main: loaded.reduce((total, { memory }) => total + memory, 0),
+      gpu: loaded.reduce((total, { gpuMemory }) => total + gpuMemory, 0),
+    };
   }
 
   /** Closes the file of a model. */
@@ -141,19 +153,23 @@ export class AiRuntime {
     if (existing) await this.#unload(kind);
 
     const load = async () => {
-      const others = [...this.#loaded.values()];
       return loadAsPlanned(
         {
           kind,
           needs: model.metadata.needs,
           hardware: await this.#options.detectHardware(),
           limits,
-          loaded: others.reduce((total, { memory }) => total + memory, 0),
+          loaded: this.memoryInUse.main,
         },
-        async ({ device, contextSize: size, memory }) => {
+        async ({ device, contextSize: size, required, memory }) => {
           const { architecture } = model.metadata;
           const request = { kind, path: model.path, architecture, device, threads };
-          const loaded = { key, request: { ...request, contextSize: size }, memory };
+          const loaded = {
+            key,
+            request: { ...request, contextSize: size },
+            memory,
+            gpuMemory: device === 'gpu' ? required : 0,
+          };
           await provider.load(loaded.request);
           return loaded;
         },

@@ -54,7 +54,7 @@ function NewConversation({ initialScope }: { initialScope: Scope }) {
       <Guidance
         title="Add a language model first"
         action="Open the settings"
-        onAction={() => navigate({ area: 'settings' })}
+        onAction={() => navigate({ area: 'settings', tab: 'models' })}
       >
         A language model is a file that runs on this computer and writes the answers. The settings
         explain which one suits your computer. Search already works without it.

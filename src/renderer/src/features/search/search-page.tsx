@@ -209,7 +209,9 @@ function MeaningNotice({ meaning, onRetry }: { meaning: MeaningSearch; onRetry: 
     },
     unavailable: {
       text: 'DocuMind needs an embedding model to search by meaning. Until then, it can only search for words.',
-      action: <Button onClick={() => navigate({ area: 'settings' })}>Add a model</Button>,
+      action: (
+        <Button onClick={() => navigate({ area: 'settings', tab: 'models' })}>Add a model</Button>
+      ),
     },
     failed: {
       text: 'Search by meaning did not work this time.',

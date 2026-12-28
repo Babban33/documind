@@ -9,6 +9,7 @@ test('shows this computer and keeps the limits for models', async ({ userData })
   let app = await launch(userData);
   let window = await app.firstWindow();
   await window.getByRole('button', { name: 'Settings' }).click();
+  await window.getByRole('tab', { name: 'Models' }).click();
   // Windows checks the native libraries when they are loaded for the first time.
   await expect(window.getByText(/GB of .+ GB free/)).toBeVisible({ timeout: 45_000 });
   await window.getByLabel('Memory for models').selectOption('3 GB');
@@ -19,6 +20,7 @@ test('shows this computer and keeps the limits for models', async ({ userData })
   app = await launch(userData);
   window = await app.firstWindow();
   await window.getByRole('button', { name: 'Settings' }).click();
+  await window.getByRole('tab', { name: 'Models' }).click();
   await expect(window.getByLabel('Memory for models')).toHaveValue('3');
   await expect(window.getByLabel('Run models on')).toHaveValue('cpu');
   await expect(window.getByLabel('Context size')).toHaveValue('4096');
@@ -42,6 +44,7 @@ test('adds, chooses and removes model files', async ({ userData }) => {
   let app = await launch(userData);
   let window = await app.firstWindow();
   await window.getByRole('button', { name: 'Settings' }).click();
+  await window.getByRole('tab', { name: 'Models' }).click();
   await expect(window.getByText('None added.')).toHaveCount(3, { timeout: 45_000 });
   await choose(app, [folder]);
   await window.getByRole('button', { name: 'Add models' }).click();
@@ -60,6 +63,7 @@ test('adds, chooses and removes model files', async ({ userData }) => {
   app = await launch(userData);
   window = await app.firstWindow();
   await window.getByRole('button', { name: 'Settings' }).click();
+  await window.getByRole('tab', { name: 'Models' }).click();
   await expect(window.getByRole('radio', { name: /^second/ })).toBeChecked();
   await app.close();
   await rm(folder, { recursive: true, force: true, maxRetries: 5 });

@@ -34,6 +34,7 @@ interface SetUpOptions {
   pageLimitMs?: number;
   /** Files that are copied at the same time. */
   importLimit?: number;
+  onNewFolder?: (folderId: number) => void;
   silenceLimitMs?: number;
   cancelLimitMs?: number;
 }
@@ -69,6 +70,7 @@ export async function setUpLibrary({
   reader,
   pageLimitMs = 10_000,
   importLimit = 1,
+  onNewFolder = () => undefined,
   ...limits
 }: SetUpOptions = {}) {
   const folder = temporaryFolder();
@@ -87,6 +89,7 @@ export async function setUpLibrary({
     importer,
     queue: () => queue,
     ownFolder: join(source, 'own-data'),
+    onNewFolder,
   });
   const extracted = vi.fn<ExtractionOptions['onExtracted']>();
   const extraction =

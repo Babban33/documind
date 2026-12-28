@@ -191,3 +191,15 @@ test('the lock keeps order and lets waiting work be cancelled', async () => {
   ]);
   expect(order).toEqual(['first', 'second', 'third', 'background']);
 });
+
+test('tells how much memory the loaded models use', async () => {
+  const { runtime } = setUp({ gpu: dedicated });
+  expect(runtime.memoryInUse).toEqual({ main: 0, gpu: 0 });
+  await runtime.generate(question(), interactive);
+  // The process itself needs a little main memory, the model is on the graphics processor.
+  const { main, gpu } = runtime.memoryInUse;
+  expect(main).toBeLessThan(0.5 * gb);
+  expect(gpu).toBeGreaterThan(gb);
+  await runtime.stop();
+  expect(runtime.memoryInUse).toEqual({ main: 0, gpu: 0 });
+});
