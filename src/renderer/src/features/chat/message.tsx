@@ -5,10 +5,12 @@ import { Button } from '../../components/button';
 import { formatNumber } from '../../lib/format';
 import { Markdown } from '../content/markdown';
 import { Sources } from '../content/sources';
+import { Surface } from '../content/surface';
 
 const steps: Record<AnswerStep, string> = {
   understanding: 'Reading your question',
   searching: 'Searching your documents',
+  calculating: 'Calculating with your tables',
   loading: 'Loading the model',
   reading: 'Reading the passages',
   writing: 'Writing',
@@ -31,10 +33,11 @@ interface AnswerProps {
 
 export function Answer({ message, question, onRetry }: AnswerProps) {
   const { navigate } = useNavigation();
-  const { text, status, step, error, citations } = message;
+  const { text, status, step, error, citations, attachments } = message;
   return (
     <article aria-label="Answer" className="flex flex-col gap-3">
       {text && <Markdown text={text} citations={citations} />}
+      {attachments.length > 0 && <Surface messages={attachments} />}
       {status === 'writing' && !text && (
         <p role="status" className="flex items-center gap-2 text-text-muted">
           <LoaderCircle size={16} className="animate-spin" aria-hidden />
@@ -84,8 +87,13 @@ export function Answer({ message, question, onRetry }: AnswerProps) {
 /** What a person should know about how the answer was made. */
 function Notes({ message: { notes, status } }: { message: ChatMessage }) {
   if (!notes) return null;
-  const { coverage, meaning, isCut, isOverview } = notes;
+  const { coverage, meaning, isCut, isOverview, lacksTable } = notes;
   const lines = [
+    lacksTable === 'chart' &&
+      'DocuMind found no table with the numbers for a chart. It never estimates values. Tables from PDF files can be used after you confirm them under Analytics.',
+    lacksTable === 'calculation' &&
+      status === 'complete' &&
+      'DocuMind found no table to calculate this with, so the model answered from the text. Compare its numbers with the sources.',
     isCut && 'The answer reached its maximum length and is not complete.',
     isOverview &&
       status === 'complete' &&
@@ -97,7 +105,7 @@ function Notes({ message: { notes, status } }: { message: ChatMessage }) {
       'DocuMind is still preparing some documents, so passages can be missing.',
     meaning === 'failed' &&
       'Search by meaning did not work, so DocuMind only found passages with the words of your question.',
-  ].filter((line) => line !== false);
+  ].filter((line) => typeof line === 'string');
   return lines.map((line) => (
     <p key={line} className="text-text-muted">
       {line}

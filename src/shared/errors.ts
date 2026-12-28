@@ -58,6 +58,38 @@ const messages = {
     message: 'There are not enough values for this calculation.',
     action: 'Choose other rows or columns.',
   },
+  CHART_NO_NUMBERS: {
+    message: 'There are no numbers to calculate with.',
+    action: 'Choose a column that contains numbers.',
+  },
+  CHART_NO_LABELS: {
+    message: 'The chart needs a column that names its bars or points.',
+    action: 'Choose a column with names or dates.',
+  },
+  CHART_NO_ROWS: {
+    message: 'No row of the table matches these conditions.',
+    action: 'Change or remove a condition.',
+  },
+  CHART_MIXED_UNITS: {
+    message: 'These values have different units, so they cannot be calculated or drawn together.',
+    action: 'Choose columns with the same unit.',
+  },
+  CHART_NEGATIVE_SHARES: {
+    message: 'A pie chart cannot show negative values.',
+    action: 'Choose a bar chart instead.',
+  },
+  CHART_NO_SHARES: {
+    message: 'A pie chart shows the parts of one total.',
+    action: 'Choose totals of one column without a division, or a bar chart.',
+  },
+  CHART_NOT_UNDERSTOOD: {
+    message: 'The model found no numbers in this table that suit the description.',
+    action: 'Name the columns of the table, or choose them yourself.',
+  },
+  FILTER_NOT_A_NUMBER: {
+    message: 'This condition needs a number.',
+    action: 'Write a number such as 1200.',
+  },
   DISK_FULL: {
     message: 'There is not enough free disk space.',
     action: 'Free some space, then process the document again.',

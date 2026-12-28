@@ -1,3 +1,4 @@
+import type { PeriodLength } from '../../shared/domain/chart-request';
 import type { CellValue } from '../../shared/domain/documents';
 
 export interface Period {
@@ -102,17 +103,32 @@ export function choosePeriods(periods: Period[]): Period[] {
   const count = (list: Period[]) => new Set(list.map(({ order }) => order)).size;
   if (count(periods) <= comfortablePoints) return periods;
 
-  const byMonth = periods.map(({ order }): Period => {
-    const date = new Date(order * 86_400_000);
-    return {
-      order: date.getUTCFullYear() * 12 + date.getUTCMonth(),
-      label: monthNames.format(date),
-      kind: 'month',
-    };
-  });
-  if (count(byMonth) <= comfortablePoints) return byMonth;
-  return byMonth.map(({ order }): Period => {
-    const year = Math.floor(order / 12);
-    return { order: year, label: String(year), kind: 'year' };
+  const byMonth = joinPeriods(periods, 'month');
+  return count(byMonth) <= comfortablePoints ? byMonth : joinPeriods(periods, 'year');
+}
+
+const monthsIn = { month: 1, quarter: 3, year: 12 };
+
+/** Joins shorter periods to longer ones. Periods that are not shorter stay as they are. */
+export function joinPeriods(periods: Period[], length: PeriodLength): Period[] {
+  return periods.map((period) => {
+    const { kind, order } = period;
+    let month: number;
+    if (kind === 'day') {
+      const date = new Date(order * 86_400_000);
+      month = date.getUTCFullYear() * 12 + date.getUTCMonth();
+    } else if ((kind === 'month' || kind === 'quarter') && monthsIn[kind] < monthsIn[length]) {
+      month = order * monthsIn[kind];
+    } else {
+      return period;
+    }
+    const joined = Math.floor(month / monthsIn[length]);
+    const year = Math.floor(month / 12);
+    const label = {
+      month: () => monthNames.format(Date.UTC(year, month % 12)),
+      quarter: () => `Q${(joined % 4) + 1} ${year}`,
+      year: () => String(year),
+    }[length]();
+    return { order: joined, label, kind: length };
   });
 }

@@ -87,3 +87,78 @@ test('asks the user to confirm a table from a PDF before it calculates', async (
   await button(window, '42').click();
   await expect(window.getByRole('heading', { level: 1 })).toHaveText('staff.pdf');
 });
+
+test('builds a chart without a model and explains what is not possible', async ({
+  app,
+  window,
+  files,
+}) => {
+  await button(window, 'Library').click();
+  await choose(app, [join(files, 'sales.csv')]);
+  await button(window, 'Add files').click();
+  await button(window, 'Analytics').click();
+  await button(window, 'sales.csv').click();
+  await window.getByRole('tab', { name: 'Chart' }).click();
+  const chart = (title: string) => window.getByRole('img', { name: `Chart: ${title}.` });
+  await expect(chart('Total Revenue by Month')).toBeVisible();
+  await expect(window.getByLabel('Describe the chart')).toHaveCount(0);
+  expect(await findProblems(window)).toEqual([]);
+
+  await window.getByLabel('Type', { exact: true }).selectOption('Bars');
+  await window.getByLabel('For each').selectOption('Region');
+  await button(window, 'Add condition').click();
+  const condition = window.getByRole('group', { name: 'Condition 1' });
+  await condition.getByLabel('Column').selectOption('Month');
+  await condition.getByLabel('Value').fill('Jan 2025');
+  await condition.getByLabel('Value').press('Enter');
+  await expect(chart('Total Revenue by Region, where Month is Jan 2025')).toBeVisible();
+  await button(window, 'Show data').click();
+  const data = window.getByRole('table', { name: 'Total Revenue by Region' });
+  await expect(data.getByRole('row')).toHaveText([/Region/, /North.*100/, /South.*50/]);
+  expect(await findProblems(window)).toEqual([]);
+
+  await condition.getByLabel('Value').fill('May 1999');
+  await condition.getByLabel('Value').press('Enter');
+  await expect(window.getByRole('alert')).toContainText('No row of the table matches');
+  await button(window, 'Remove condition').click();
+  await window.getByLabel('Type', { exact: true }).selectOption('Pie');
+  await window.getByLabel('Calculation').selectOption('Average');
+  await expect(window.getByRole('alert')).toContainText('the parts of one total');
+  await window.getByLabel('Calculation').selectOption('Total');
+
+  await window.getByRole('button', { name: /^sales\.csv/ }).click();
+  await expect(window.getByRole('heading', { level: 1 })).toHaveText('sales.csv');
+  await expect(window.getByRole('grid')).toBeVisible();
+});
+
+test.describe('with a language model', () => {
+  test.use({ models: ['embedding', 'llm'] });
+
+  test('draws charts from a description and in the chat', async ({ app, window, files }) => {
+    await button(window, 'Library').click();
+    await choose(app, [join(files, 'sales.csv')]);
+    await button(window, 'Add files').click();
+    await button(window, 'Analytics').click();
+    await button(window, 'sales.csv').click();
+    await window.getByRole('tab', { name: 'Chart' }).click();
+    await window.getByLabel('Describe the chart').fill('Revenue of the regions as a pie');
+    await button(window, 'Draw').click();
+    await expect(window.getByLabel('Type', { exact: true })).toHaveValue('pie');
+    await expect(window.getByRole('img', { name: 'Total Revenue by Region' })).toBeVisible();
+
+    await button(window, 'Chat').click();
+    await window.getByLabel('Question').fill('Show a chart of the revenue for each region');
+    await window.keyboard.press('Enter');
+    const answer = window.getByRole('article', { name: 'Answer' });
+    await expect(answer).toContainText('The highest value is $280 for North');
+    await expect(answer.getByRole('img', { name: 'Total Revenue by Region' })).toBeVisible();
+    expect(await findProblems(window)).toEqual([]);
+    await answer.getByRole('button', { name: 'Show data' }).click();
+    await expect(answer.getByRole('row')).toHaveText([/Region/, /North.*280/, /South.*50/]);
+    await answer
+      .getByRole('button', { name: /^Source 1: sales.csv/ })
+      .first()
+      .click();
+    await expect(window.getByRole('grid')).toBeVisible();
+  });
+});

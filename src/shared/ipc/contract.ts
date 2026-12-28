@@ -5,6 +5,11 @@ import {
   type Conversation,
   type ConversationItem,
 } from '../domain/chat';
+import {
+  type CalculatedChart,
+  type ChartRequest,
+  chartRequestSchema,
+} from '../domain/chart-request';
 import type { Hardware } from '../domain/hardware';
 import {
   type Activity,
@@ -171,6 +176,11 @@ export const contract = {
     }),
   ),
   /** Allows calculations with a table that was read from the layout of a page. */
+  'tables.chart': method<CalculatedChart>()(table.extend({ chart: chartRequestSchema })),
+  /** Asks the model which columns of the table a description means. */
+  'tables.interpret': method<ChartRequest>()(
+    table.extend({ text: z.string().trim().min(1).max(500) }),
+  ),
   'tables.confirm': method<void>()(table),
   'tables.remove': method<void>()(table),
 

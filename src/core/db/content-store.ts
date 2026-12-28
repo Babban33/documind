@@ -21,6 +21,7 @@ export async function hashFile(path: string, signal?: AbortSignal): Promise<stri
 export class ContentStore {
   readonly folder: string;
   readonly #incoming: string;
+  #prepared: Promise<void> | undefined;
 
   constructor(folder: string) {
     this.folder = folder;
@@ -28,7 +29,12 @@ export class ContentStore {
   }
 
   /** Creates the folders and removes files left by an interrupted import. */
-  async prepare(): Promise<void> {
+  prepare(): Promise<void> {
+    this.#prepared ??= this.#clean();
+    return this.#prepared;
+  }
+
+  async #clean(): Promise<void> {
     await rm(this.#incoming, { recursive: true, force: true });
     await mkdir(this.#incoming, { recursive: true });
   }
@@ -40,6 +46,8 @@ export class ContentStore {
 
   /** Copies a file into the store. The hash describes the copy, even if the source changes. */
   async add(source: string, signal?: AbortSignal): Promise<StoredContent> {
+    // A file that arrives during the start must not be deleted with the leftovers.
+    await this.prepare();
     const temporary = join(this.#incoming, randomUUID());
     const hash = createHash('sha256');
     let size = 0;

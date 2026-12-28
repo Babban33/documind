@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { chartDataSchema } from './domain/chart';
+import type { CalculatedChart } from './domain/chart-request';
 import { columnTypes } from './domain/documents';
-import { sourceSchema } from './domain/source';
+import { type Source, sourceSchema } from './domain/source';
 
 /*
  * Answers and analysis reach the interface as A2UI messages (https://a2ui.org). Application code
@@ -76,6 +77,21 @@ export type ComponentProps<Name extends ComponentName> = z.infer<(typeof compone
 export type ContentBlock = {
   [Name in ComponentName]: { component: Name } & ComponentProps<Name>;
 }[ComponentName];
+
+/** Everything that a chart shows, without what is said about it in other places. */
+export function chartBlock(
+  { title, xLabel, yLabel, data }: Omit<CalculatedChart, 'rowCount' | 'notes'>,
+  source?: Source,
+): ContentBlock {
+  return {
+    component: 'Chart',
+    title,
+    data,
+    ...(xLabel === undefined ? {} : { xLabel }),
+    ...(yLabel === undefined ? {} : { yLabel }),
+    ...(source ? { source } : {}),
+  };
+}
 
 /** Builds the messages that show the blocks in order. Throws if a block is not valid. */
 export function buildSurface(surfaceId: string, blocks: ContentBlock[]) {

@@ -13,6 +13,7 @@ import { startBackgroundProcess } from '../node-shared/worker-process';
 import { DataTables } from './analysis/data-tables';
 import { Answering } from './answering/answering';
 import { isCited } from './answering/citation-store';
+import { TableQuestions } from './answering/table-questions';
 import { Conversations } from './answering/conversations';
 import { openDatabase } from './db/database';
 import { ContentStore } from './db/content-store';
@@ -155,9 +156,13 @@ const search = new Search({
 });
 const searchHistory = new SearchHistory(db);
 
+const tables = new DataTables(db, library);
+const tableQuestions = new TableQuestions({ runtime: ai, tables });
+
 const answering = new Answering({
   runtime: ai,
   search,
+  tables: tableQuestions,
   documentIds: (filter) => library.documentIds(filter),
   settings: () => settings.current,
 });
@@ -179,8 +184,6 @@ const summaries = new Summaries({
   chosenModel: () => models.default('llm'),
   temperature: () => settings.current.temperature,
 });
-
-const tables = new DataTables(db, library);
 
 const languages = new Languages(join(config.dataFolder, 'languages'));
 const recognition = new Recognition({
@@ -355,6 +358,9 @@ const handlers: ServiceHandlers<CoreService> = {
   'tables.rows': ({ tableId, offset, limit }) => tables.rows(tableId, offset, limit),
   'tables.summary': ({ tableId }) => tables.summary(tableId),
   'tables.trend': ({ tableId, trend }) => tables.trend(tableId, trend),
+  'tables.chart': ({ tableId, chart }) => tables.chart(tableId, chart),
+  'tables.interpret': ({ tableId, text }) =>
+    tableQuestions.interpret(text, tables.get(tableId), { priority: 'interactive' }),
   'tables.confirm': ({ tableId }) => tables.confirm(tableId),
   'tables.remove': ({ tableId }) => tables.remove(tableId),
 

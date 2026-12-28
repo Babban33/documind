@@ -28,7 +28,8 @@ export async function setUpRealLibrary(
   documents: Record<string, string | string[]>,
   kinds: ModelKind[],
 ) {
-  const { db, library, add, setPages } = setUpSearch();
+  const set = setUpSearch();
+  const { db, library, add } = set;
   const documentIds: Record<string, number> = {};
   for (const [name, pages] of Object.entries(documents)) {
     documentIds[name] = add({ name, pages: typeof pages === 'string' ? [pages] : pages });
@@ -61,5 +62,5 @@ export async function setUpRealLibrary(
       throw error;
     },
   });
-  return { db, library, provider, search, options, documentIds, setPages };
+  return { ...set, provider, search, options, documentIds };
 }

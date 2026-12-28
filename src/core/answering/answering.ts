@@ -16,6 +16,8 @@ import {
   quoteSource,
   understandingRequest,
 } from './prompts';
+import { asksForCalculation } from './question-terms';
+import type { TableQuestions } from './table-questions';
 
 export interface Question {
   text: string;
@@ -43,11 +45,16 @@ export interface Answer extends CheckedAnswer {
   meaning: MeaningSearch;
   /** Documents that the evidence comes from, and all that could be used. */
   coverage: { used: number; total: number };
+  /** What was asked for but could not be made, because no table has the numbers for it. */
+  lacksTable: 'chart' | 'calculation' | null;
+  /** A2UI messages that belong to the text. */
+  attachments: unknown[];
 }
 
 interface AnsweringOptions {
   runtime: Pick<AiRuntime, 'generate' | 'countTokens'>;
   search: Pick<Search, 'run' | 'sample'>;
+  tables: Pick<TableQuestions, 'answer'>;
   /** Every document that can be used, within the given ones. */
   documentIds: (filter: DocumentFilter) => number[];
   settings: () => Settings;
@@ -78,7 +85,7 @@ export class Answering {
   }
 
   async ask({ text, history, documentIds }: Question, options: AskOptions = {}): Promise<Answer> {
-    const { runtime, settings } = this.#options;
+    const { runtime, settings, tables } = this.#options;
     const { signal, onStep, onText } = options;
     const use = {
       priority: 'interactive',
@@ -87,17 +94,47 @@ export class Answering {
     } as const;
 
     onStep?.('understanding');
-    const { question, kind } = await this.#understand(text, history.slice(-recentExchanges), use);
+    const { question, kind: asked } = await this.#understand(
+      text,
+      history.slice(-recentExchanges),
+      use,
+    );
+    const isCertain = asked === 'chart' || asked === 'calculation';
+    const needsTable = isCertain || (asked === 'lookup' && asksForCalculation(question));
+    const tableKind: 'chart' | 'calculation' = asked === 'chart' ? asked : 'calculation';
+    // Without a suitable table, the text of the documents can still have the answer.
+    const kind = isCertain ? 'lookup' : asked;
 
     onStep?.('searching');
     const filter: DocumentFilter = documentIds ? { documentIds } : {};
     const { results, meaning } = await this.#find(question, kind, filter, use);
+    const total = this.#options.documentIds(filter).length;
+    if (needsTable) {
+      onStep?.('calculating');
+      const calculated = await tables.answer(question, tableKind, documentIds, results, {
+        ...use,
+        isCertain,
+      });
+      if (calculated) {
+        return {
+          status: 'answered',
+          ...calculated,
+          isCut: false,
+          evidence: calculated.cited,
+          kind: tableKind,
+          meaning,
+          coverage: { used: 1, total },
+          lacksTable: null,
+        };
+      }
+    }
     const evidence = await this.#fit(question, kind, results, use);
     const coverage = {
       used: new Set(evidence.map(({ documentId }) => documentId)).size,
-      total: this.#options.documentIds(filter).length,
+      total,
     };
-    const facts = { evidence, kind, meaning, coverage };
+    const lacksTable: Answer['lacksTable'] = isCertain ? tableKind : null;
+    const facts = { evidence, kind, meaning, coverage, lacksTable, attachments: [] };
     const insufficient: Answer = {
       status: 'insufficient',
       text: '',

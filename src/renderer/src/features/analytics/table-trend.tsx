@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type {
   TableItem,
   TableSummary,
@@ -16,6 +16,8 @@ import {
   formatRounded,
   formatValue,
 } from '../../lib/format';
+import { Surface } from '../content/surface';
+import { chartMessages } from './chart-messages';
 import { useOpenSource } from './use-open-source';
 import { useTableRows, useTrend } from './table-queries';
 
@@ -131,8 +133,23 @@ function Result({ table, trend, onCombine, children }: ResultProps) {
   );
 }
 
+/** A line with more points than this shows no more than a smaller one. */
+const mostPoints = 400;
+
 function Periods({ table, trend }: { table: TableItem; trend: Trend }) {
   const { openRow, openColumn } = useOpenSource(table);
+  const messages = useMemo(() => {
+    const { periods } = trend;
+    const [column = 0, ...others] = new Set(periods.map((period) => period.column));
+    const name = others.length === 0 ? (table.columns[column]?.name ?? '') : 'Values';
+    const yLabel = trend.unit ? `${name} (${trend.unit})` : name;
+    const data = {
+      kind: 'line' as const,
+      labels: periods.map(({ label }) => label),
+      series: [{ name, values: periods.map(({ value: amount }) => amount) }],
+    };
+    return chartMessages({ title: `${name} for each ${trend.period}`, yLabel, data }, table);
+  }, [table, trend]);
   const value = (amount: number, format?: (value: number) => string) =>
     formatValue(
       amount,
@@ -175,6 +192,7 @@ function Periods({ table, trend }: { table: TableItem; trend: Trend }) {
   return (
     <>
       <p className="max-w-prose text-base">{describeTrend(trend, value, signed)}</p>
+      {trend.periods.length <= mostPoints && <Surface messages={messages} />}
       <Table
         caption="Values for each period"
         columns={columns}

@@ -219,9 +219,10 @@ export class Conversations {
           },
         },
       );
-      const { status, meaning, coverage, kind, isCut } = result;
+      const { status, meaning, coverage, kind, isCut, lacksTable, attachments } = result;
       finish(status === 'answered' ? 'complete' : 'insufficient', result, {
-        notes: { meaning, coverage, isCut, isOverview: kind === 'overview' },
+        notes: { meaning, coverage, isCut, isOverview: kind === 'overview', lacksTable },
+        attachments: attachments.length > 0 ? attachments : null,
       });
     } catch (error) {
       if (isCancellation(error)) {
@@ -265,7 +266,7 @@ export class Conversations {
   }
 
   #toMessage(row: typeof messages.$inferSelect, citations: Citation[]): ChatMessage {
-    const { id, role, content, status, errorCode, notes, conversationId } = row;
+    const { id, role, content, status, errorCode, notes, conversationId, attachments } = row;
     const running = this.#running.get(conversationId);
     const live = running?.messageId === id ? running : undefined;
     return {
@@ -276,6 +277,7 @@ export class Conversations {
       step: live ? live.step : null,
       error: errorCode ? describeError(errorCode) : null,
       notes,
+      attachments: attachments ?? [],
       citations: live
         ? live.answer.cited.map((passage, index) => ({
             number: index + 1,
