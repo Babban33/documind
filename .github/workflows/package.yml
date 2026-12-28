@@ -41,6 +41,8 @@ jobs:
       - run: npm run pack
       # A newer version, to test an update.
       - run: npx electron-builder --publish never -c.extraMetadata.version=0.1.1 -c.directories.output=release/update
+        # PowerShell splits these options at their dots.
+        shell: bash
       - name: Install, update and remove (Windows)
         if: runner.os == 'Windows'
         run: npm run test:packaged
