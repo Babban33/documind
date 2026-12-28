@@ -5,14 +5,19 @@ import * as codePages from 'xlsx/dist/cpexcel.full.mjs';
 import { AppError } from '../shared/errors';
 import { checkArchive } from './archive';
 import { cleanText, type Extractor } from './extractor';
-import { emitGrid, type Grid } from './grid';
+import { emitGrid, type Grid, maximumColumns } from './grid';
 import { decodeText } from './text';
 import { type GridCell, interpret } from './values';
 
 // Old XLS files use one character table for each language.
 set_cptable(codePages);
 
-const maximumColumns = 500;
+/** Enough for about three million cells. */
+const maximumTags = 12_000_000;
+/** The most rows that a spreadsheet program can store. */
+const maximumRows = 1_048_576;
+/** Merged areas can name far more cells than the file has. */
+const maximumMergedCells = 1_000_000;
 
 /** The library ships no types for its number formats. */
 const formats = SSF as {
@@ -39,7 +44,7 @@ export interface Sheet {
 export async function openWorkbook(path: string): Promise<Sheet[]> {
   const content = await readFile(path);
   if (content.subarray(0, 2).toString('latin1') === 'PK') {
-    const names = await checkArchive(path);
+    const names = await checkArchive(path, maximumTags);
     if (!names.includes('xl/workbook.xml')) throw new AppError('CONTENT_MISMATCH');
   }
 
@@ -78,19 +83,23 @@ export const extractWorkbook: Extractor = async (path, context) => {
       context,
     );
   }
-  context.emit({ progress: 1 });
+  await context.emit({ progress: 1 });
   return { unitCount: sheets.length, pagesToRecognise: [] };
 };
 
 function sheetGrid(sheet: WorkSheet, usesDates1904: boolean): Grid {
   const rows = (sheet as { '!data'?: (CellObject | undefined)[][] })['!data'] ?? [];
-  const grid: Grid = Array.from(rows, (row) =>
+  const grid: Grid = Array.from(rows.slice(0, maximumRows), (row) =>
     Array.from(row?.slice(0, maximumColumns) ?? [], (cell) => toCell(cell, usesDates1904)),
   );
+  let merged = 0;
   // The value of a merged area belongs to all of its rows and columns.
   for (const { s: start, e: end } of sheet['!merges'] ?? []) {
     const value = grid[start.r]?.[start.c];
     if (!value) continue;
+    merged +=
+      (Math.min(end.r, grid.length) - start.r) * (Math.min(end.c, maximumColumns) - start.c);
+    if (merged > maximumMergedCells) break;
     for (let row = start.r; row <= Math.min(end.r, grid.length - 1); row++) {
       const cells = (grid[row] ??= []);
       // Repeating a title across its columns would make it look like column names.
@@ -151,7 +160,8 @@ export async function readCsv(path: string): Promise<Grid> {
   const delimiter = findDelimiter(text);
   // A damaged line is kept as it is. The other lines are not affected.
   const { data } = Papa.parse<string[]>(text.trimEnd(), { delimiter });
-  const decimalComma = delimiter === ';' && /(^|;)\s*-?\d{1,3}(\.\d{3})*,\d+\s*(;|$)/m.test(text);
+  const decimalComma =
+    delimiter === ';' && /(^|;)[^\S\n]*-?\d{1,3}(\.\d{3})*,\d+[^\S\n]*(;|$)/m.test(text);
   return data.map((row) =>
     row.slice(0, maximumColumns).map((value) => interpret(value, decimalComma)),
   );
@@ -160,6 +170,6 @@ export async function readCsv(path: string): Promise<Grid> {
 export const extractCsv: Extractor = async (path, context) => {
   const grid = await readCsv(path);
   await emitGrid(grid, { sheet: null, name: context.name, progress: [0, 1] }, context);
-  context.emit({ progress: 1 });
+  await context.emit({ progress: 1 });
   return { unitCount: null, pagesToRecognise: [] };
 };

@@ -11,6 +11,7 @@ import { AppError } from '../../../src/shared/errors';
 type TestService = {
   double: { input: number; output: number };
   count: { input: number; output: string; event: number };
+  sendLarge: { input: number; output: void; event: string };
   wait: { input: null; output: void };
   fail: { input: 'known' | 'unknown'; output: void };
 };
@@ -31,13 +32,21 @@ function connect() {
   const { port1, port2 } = new MessageChannel();
   const report = vi.fn();
   const aborted = vi.fn();
+  const sent = vi.fn();
   const server = new RpcPeer(
     asElectronPort(port1),
     {
       double: (value: number) => value * 2,
       count: (limit: number, { emit }: CallContext) => {
-        for (let i = 1; i <= limit; i += 1) emit(i);
+        for (let i = 1; i <= limit; i += 1) void emit(i);
         return 'done';
+      },
+      sendLarge: async (count: number, { emit, signal }: CallContext) => {
+        for (let i = 1; i <= count; i += 1) {
+          sent();
+          await emit('text');
+          signal.throwIfAborted();
+        }
       },
       wait: (_input: null, { signal }: CallContext) =>
         new Promise((_resolve, reject) => {
@@ -54,8 +63,41 @@ function connect() {
   );
   const client = new RpcPeer<TestService>(asElectronPort(port2), {}, vi.fn());
   onTestFinished(() => client.close());
-  return { client, server, report, aborted };
+  return { client, server, report, aborted, sent };
 }
+
+test('a sender waits for a receiver that is slower', async () => {
+  const { client, sent } = connect();
+  let received = 0;
+  let mostOnTheirWay = 0;
+  await client.call('sendLarge', 100, {
+    onEvent: () => {
+      // Handling a part takes a while, and blocks everything else.
+      const end = performance.now() + 2;
+      while (performance.now() < end);
+      mostOnTheirWay = Math.max(mostOnTheirWay, sent.mock.calls.length - received);
+      received += 1;
+    },
+  });
+  expect(received).toBe(100);
+  expect(mostOnTheirWay).toBeLessThanOrEqual(8);
+});
+
+test('a sender that waits ends when the receiver goes away', async () => {
+  const { port1, port2 } = new MessageChannel();
+  const ended = vi.fn();
+  const send = async (_input: null, { emit, signal }: CallContext) => {
+    while (!signal.aborted) await emit('text');
+    ended();
+  };
+  new RpcPeer(asElectronPort(port1), { send }, vi.fn());
+  // This side never confirms that it received something.
+  port2.postMessage({ type: 'call', id: 1, method: 'send', input: null });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(ended).not.toHaveBeenCalled();
+  port2.close();
+  await vi.waitFor(() => expect(ended).toHaveBeenCalled());
+});
 
 test('returns results to the matching call', async () => {
   const { client } = connect();

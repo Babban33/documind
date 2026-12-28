@@ -8,6 +8,11 @@ import type { CoreService } from '../../node-shared/services';
 
 const restartWindowMs = 60_000;
 const maximumRestarts = 3;
+/**
+ * A document must not use up the memory of the computer. A reader that needs more than 2 GB ends,
+ * and its document is reported as one that cannot be read.
+ */
+const parserMemoryLimit = '--js-flags=--max-old-space-size=2048';
 
 interface SupervisorOptions {
   config: ProcessConfig;
@@ -88,7 +93,11 @@ export class Supervisor {
     const child = utilityProcess.fork(
       join(import.meta.dirname, `${entry}.js`),
       [`--config=${JSON.stringify(this.#options.config)}`, `--name=${name}`],
-      { serviceName: `DocuMind ${name}`, stdio: 'ignore' },
+      {
+        serviceName: `DocuMind ${name}`,
+        stdio: 'ignore',
+        ...(entry === 'parser' ? { execArgv: [parserMemoryLimit] } : {}),
+      },
     );
     return child;
   }

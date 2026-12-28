@@ -1,7 +1,7 @@
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
-import { onTestFinished } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { RemoteProvider } from '../../../src/core/models/remote-provider';
-import { RpcPeer, type RpcPort } from '../../../src/node-shared/rpc';
+import { isCancellation, RpcPeer, type RpcPort } from '../../../src/node-shared/rpc';
 import type { AiService } from '../../../src/node-shared/services';
 import { FakeProvider } from './fake-provider';
 import { testProvider } from './provider-contract';
@@ -47,4 +47,33 @@ testProvider({
     const peer = new RpcPeer<AiService>(asRpcPort(port1), {}, () => undefined);
     return new RemoteProvider({ get: () => Promise.resolve(peer), stop: () => provider.stop() });
   },
+});
+
+test('ends the process of a model that does not stop', async () => {
+  const { port1, port2 } = new MessageChannel();
+  onTestFinished(() => port1.close());
+  // Like a template in a model file that never comes to its end.
+  const hanging = new RpcPeer(
+    asRpcPort(port2),
+    { generate: () => new Promise(() => undefined) },
+    () => undefined,
+  );
+  const ai = new RpcPeer<AiService>(asRpcPort(port1), {}, () => undefined);
+  const stop = vi.fn(() => {
+    hanging.close();
+    ai.close();
+    return Promise.resolve();
+  });
+  const provider = new RemoteProvider({ get: () => Promise.resolve(ai), stop }, 30);
+  const controller = new AbortController();
+  const answer = provider.generate(
+    { messages: [{ role: 'user', content: 'hello' }], maxTokens: 5, temperature: 0 },
+    { signal: controller.signal },
+  );
+  const outcome = answer.catch((error: unknown) => error);
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  expect(stop).not.toHaveBeenCalled();
+  controller.abort();
+  expect(isCancellation(await outcome)).toBe(true);
+  expect(stop).toHaveBeenCalledOnce();
 });

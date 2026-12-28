@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { expect, onTestFinished, test } from 'vitest';
 import { openDatabase, type Database } from '../../../src/core/db/database';
 import { blobs, chunks, documents, documentVersions, segments } from '../../../src/core/db/schema';
+import { setUpSearch } from './search-set-up';
 import { temporaryFolder } from './temporary-folder';
 
 const migrationsFolder = resolve(import.meta.dirname, '../../../drizzle');
@@ -152,4 +153,21 @@ test('reports a damaged library without changing it', () => {
     expect.objectContaining({ code: 'DATABASE_FAILED' }),
   );
   expect(readFileSync(file, 'utf8')).toBe(damaged);
+});
+
+test('the text of a removed document does not stay in the file', () => {
+  const file = join(temporaryFolder(), 'library.db');
+  const { db, add } = setUpSearch(file);
+  const text = (name: string) => `The ${name} gate code has nine digits and nobody may know it.`;
+  // More than one page of the database, so that whole pages become free.
+  const removed = add({ pages: Array.from({ length: 60 }, () => text('first').repeat(20)) });
+  add({ pages: [text('second')] });
+  const contains = (name: string) => {
+    db.$client.pragma('wal_checkpoint(TRUNCATE)');
+    return readFileSync(file).includes(text(name));
+  };
+  expect(contains('first')).toBe(true);
+  db.$client.prepare('DELETE FROM documents WHERE id = ?').run(removed);
+  expect(contains('first')).toBe(false);
+  expect(contains('second')).toBe(true);
 });

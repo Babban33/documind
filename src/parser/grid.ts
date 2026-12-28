@@ -8,6 +8,9 @@ import { type GridCell, interpretSlashDates } from './values';
 /** Rows of cells. Both are counted from 0, as in the file. */
 export type Grid = (GridCell | undefined)[][];
 
+/** Wider tables are cut. */
+export const maximumColumns = 500;
+
 export interface Region {
   /** Missing if no row looks like column names. */
   headerRow: number | undefined;
@@ -229,7 +232,7 @@ export async function sendPart(
   part: Parameters<ExtractionContext['emit']>[0],
 ): Promise<void> {
   signal.throwIfAborted();
-  emit(part);
+  await emit(part);
   // Lets a cancellation arrive.
   await new Promise((resolve) => setImmediate(resolve));
 }

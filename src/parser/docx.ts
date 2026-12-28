@@ -3,11 +3,15 @@ import { AppError } from '../shared/errors';
 import { checkArchive } from './archive';
 import { type Block, emitGroups, groupBlocks } from './blocks';
 import { cleanText, type Extractor } from './extractor';
-import type { Grid } from './grid';
+import { type Grid, maximumColumns } from './grid';
 import { emitTable, type FoundTable } from './tables';
 import { interpret, usesDecimalComma } from './values';
 
 const titleLength = 100;
+/** Enough for more than a thousand pages. It needs about 1 GB of memory. */
+const maximumTags = 3_000_000;
+/** Word itself has nine levels. */
+const deepestList = 8;
 
 /** The parts of mammoth's document tree that carry text. */
 interface WordElement {
@@ -24,7 +28,7 @@ interface WordElement {
 }
 
 export const extractDocx: Extractor = async (path, context) => {
-  const names = await checkArchive(path);
+  const names = await checkArchive(path, maximumTags);
   if (!names.includes('word/document.xml')) throw new AppError('CONTENT_MISMATCH');
 
   const { blocks, tables } = toBlocks(await readWordDocument(path));
@@ -69,7 +73,8 @@ function toBlocks(document: WordElement): { blocks: Block[]; tables: FoundTable[
   const blocks: Block[] = [];
   const tables: FoundTable[] = [];
   let headings: { text: string; level: number }[] = [];
-  const notes: WordElement[] = [];
+  /** Every note once, because a note can refer to itself. */
+  const notes = new Set<WordElement>();
   const add = (text: string, headingLevel?: number) => {
     if (text.trim() === '') return;
     blocks.push({ text, position: blocks.length + 1, ...(headingLevel ? { headingLevel } : {}) });
@@ -91,8 +96,8 @@ function toBlocks(document: WordElement): { blocks: Block[]; tables: FoundTable[
       case 'noteReference': {
         const note = document.notes?.resolve(element);
         if (!note) return '';
-        notes.push(note);
-        return `[${notes.length}]`;
+        notes.add(note);
+        return `[${[...notes].indexOf(note) + 1}]`;
       }
       case 'paragraph':
       case 'tableCell':
@@ -106,7 +111,8 @@ function toBlocks(document: WordElement): { blocks: Block[]; tables: FoundTable[
     for (const element of elements) {
       if (element.type === 'paragraph') {
         const { numbering } = element;
-        const indent = '  '.repeat(Number(numbering?.level ?? 0));
+        const level = Math.min(deepestList, Number(numbering?.level ?? 0) || 0);
+        const indent = '  '.repeat(Math.max(0, level));
         add(`${numbering ? `${indent}- ` : ''}${textOf(element)}`, headingLevel(element));
       } else if (element.type === 'table') {
         const above = blocks.at(-1)?.text.trim() ?? '';
@@ -137,11 +143,13 @@ function toBlocks(document: WordElement): { blocks: Block[]; tables: FoundTable[
   };
   visit(document.children ?? []);
 
-  if (notes.length > 0) {
+  if (notes.size > 0) {
     add('Notes', 1);
     // A note can itself contain a reference, so the list may grow.
-    for (const [index, { body = [] }] of notes.entries()) {
-      add(`[${index + 1}] ${body.map(textOf).join(' ')}`);
+    let number = 0;
+    for (const { body = [] } of notes) {
+      number += 1;
+      add(`[${number}] ${body.map(textOf).join(' ')}`);
     }
   }
   return { blocks, tables };
@@ -156,14 +164,16 @@ function toGrid(rows: WordElement[][], texts: string[][]): Grid {
     let column = 0;
     for (const [index, { colSpan = 1, rowSpan = 1 }] of cells.entries()) {
       while (taken[row]?.has(column)) column++;
+      if (column >= maximumColumns) break;
+      const width = Math.min(colSpan, maximumColumns - column);
       const value = interpret(texts[row]?.[index] ?? '', decimalComma);
       for (let down = row; down < Math.min(rows.length, row + rowSpan); down++) {
         // The value of a tall cell belongs to all of its rows.
         const target = (grid[down] ??= []);
         target[column] = value;
-        for (let offset = 0; offset < colSpan; offset++) taken[down]?.add(column + offset);
+        for (let offset = 0; offset < width; offset++) taken[down]?.add(column + offset);
       }
-      column += colSpan;
+      column += width;
     }
   }
   // Fills gaps, because a grid has no missing places.

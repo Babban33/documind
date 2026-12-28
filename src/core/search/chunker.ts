@@ -29,6 +29,8 @@ const tableTolerance = 2.5;
  * Estimates the number of tokens without a model, because the passages must not depend on the
  * installed one. Tokenisers divide numbers and wide scripts into single characters.
  */
+const tokensInLetter = 0.18;
+
 export function estimateTokens(text: string): number {
   let tokens = 0;
   for (const character of text) {
@@ -36,7 +38,7 @@ export function estimateTokens(text: string): number {
       /[\d\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(character)
     )
       tokens += 1;
-    else if (/[\p{L}\s]/u.test(character)) tokens += 0.18;
+    else if (/[\p{L}\s]/u.test(character)) tokens += tokensInLetter;
     else tokens += 0.6;
   }
   return Math.ceil(tokens);
@@ -97,7 +99,8 @@ function* units(text: string, size: number): Generator<Unit> {
     const end = position + (pattern.exec(text)?.[0].length || text.length - position);
     const endsParagraph = /\n\s*\n\s*$/.test(text.slice(position, end)) || end === text.length;
     while (position < end) {
-      let cut = end;
+      // No passage has more characters than this, so do not read the rest again for each of them.
+      let cut = Math.min(end, position + Math.ceil(size / tokensInLetter) + 2);
       let tokens = estimateTokens(text.slice(position, cut));
       while (tokens > size) {
         const middle = position + Math.floor(((cut - position) * size) / tokens);
