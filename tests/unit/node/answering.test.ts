@@ -35,6 +35,7 @@ function setUp({ contextSize = 8192 } = {}) {
       threads: 0,
     });
   const calculate = vi.fn<TableQuestions['answer']>(() => Promise.resolve(undefined));
+  const compare = vi.fn<TableQuestions['compare']>(() => Promise.resolve(undefined));
   const answering = new Answering({
     runtime: {
       generate: (request, options) => load().then(() => provider.generate(request, options)),
@@ -44,7 +45,7 @@ function setUp({ contextSize = 8192 } = {}) {
       },
     },
     search,
-    tables: { answer: calculate },
+    tables: { answer: calculate, compare },
     documentIds: (filter) => library.documentIds(filter),
     settings: () => defaultSettings,
   });
@@ -52,7 +53,7 @@ function setUp({ contextSize = 8192 } = {}) {
     answering.ask({ text, history: [], ...more }, options);
   /** The message with the sources that the model read. */
   const prompt = () => lastMessage(model.requests.at(-1) as GenerateRequest);
-  return { ...extended, model, ask, prompt, calculate };
+  return { ...extended, model, ask, prompt, calculate, compare };
 }
 
 const names = (evidence: Evidence[]) => evidence.map(({ documentName }) => documentName);
@@ -148,6 +149,21 @@ test('a comparison reads passages of every document', async () => {
   model.understood = { kind: 'comparison' };
   const { evidence } = await ask('Compare the revenue growth');
   expect(new Set(names(evidence))).toEqual(new Set(['long.pdf', 'short.pdf']));
+});
+
+test('a comparison of table values is calculated, and the model writes nothing', async () => {
+  const { add, embedAll, ask, model, compare } = setUp();
+  add({ name: '2024.pdf', pages: ['The costs of 2024'] });
+  await embedAll();
+  model.understood = { kind: 'comparison' };
+  compare.mockResolvedValue({ text: 'Costs rose by 25%.', cited: [], attachments: [] });
+  expect(await ask('Compare the costs')).toMatchObject({
+    status: 'answered',
+    text: 'Costs rose by 25%.',
+  });
+  expect(compare.mock.calls[0]?.[0]).toBe('Compare the costs');
+  // The only request was to understand the question.
+  expect(model.requests).toHaveLength(1);
 });
 
 test('an overview includes documents that have nothing in common with the question', async () => {

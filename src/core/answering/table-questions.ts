@@ -11,6 +11,7 @@ import {
   type RowFilter,
   suggestChart,
 } from '../../shared/domain/chart-request';
+import type { TableColumn } from '../../shared/domain/documents';
 import type { SearchResult } from '../../shared/domain/search';
 import type { TableItem, TableRow } from '../../shared/domain/tables';
 import { AppError, describeError } from '../../shared/errors';
@@ -18,7 +19,8 @@ import { formatAmount, formatNumber, formatPercent, formatRounded } from '../../
 import type { ChatMessage, JsonSchema } from '../../node-shared/inference';
 import { describeFilters } from '../analysis/charts';
 import { type DataTables, findPeriodColumns, isTotalRow } from '../analysis/data-tables';
-import { growth } from '../analysis/statistics';
+import { growth, sum } from '../analysis/statistics';
+import { type ComparedColumn, compareTables } from '../analysis/table-comparison';
 import { isBlank } from '../analysis/values';
 import type { AiRuntime, UseOptions } from '../models/runtime';
 import type { CheckedAnswer } from './citations';
@@ -28,6 +30,7 @@ import {
   completeChoice,
   findNamedValues,
   isUnderstood,
+  namesColumn,
   wordsOf,
 } from './question-terms';
 
@@ -42,6 +45,8 @@ interface TableQuestionsOptions {
 }
 
 const mostTables = 2000;
+/** More series cannot be told apart in a chart. */
+const documentsToCompare = 8;
 /** More tables would take a small model too long to read, and it would choose worse. */
 const tablesToShow = 4;
 const columnsToShow = 20;
@@ -99,6 +104,71 @@ export class TableQuestions {
         attachments: [],
       };
     }
+  }
+
+  /**
+   * Compares a column that tables of several documents have in common, such as the revenue in the
+   * files of two years. No model is needed. Returns nothing if the tables do not explain every word
+   * of the question, because the text of the documents then says more.
+   */
+  async compare(
+    question: string,
+    documentIds: number[] | undefined,
+    found: SearchResult[],
+  ): Promise<TableAnswer | undefined> {
+    const { tables } = this.#options;
+    const allowed = documentIds && new Set(documentIds);
+    const isWanted = (column: TableColumn) => namesColumn(question, column);
+    const suitable = tables
+      .list({ confirmed: true }, 0, mostTables)
+      .items.filter(({ documentId }) => allowed?.has(documentId) ?? true)
+      .filter(({ columns }) =>
+        columns.some((column) => column.type === 'number' && isWanted(column)),
+      );
+    const about = {
+      name: suitable
+        .flatMap(({ name, documentName, folderPath }) => [name, documentName, folderPath])
+        .join(' '),
+      columns: suitable.flatMap(({ columns }) => columns),
+    };
+    if (!isUnderstood(question, about, [])) return undefined;
+
+    const ranked = [...new Set(found.map(({ documentId }) => documentId))];
+    const all = [...new Set(suitable.map(({ documentId }) => documentId))];
+    const rankOf = (id: number) => (ranked.includes(id) ? ranked.indexOf(id) : ranked.length);
+    const chosen = all.sort((a, b) => rankOf(a) - rankOf(b)).slice(0, documentsToCompare);
+    const compared = await compareTables(tables, chosen, isWanted);
+    if (compared.length === 0) return undefined;
+
+    const cited: TableAnswer['cited'] = [];
+    const parts = compared.map(({ name, calculation, unit, values }) => {
+      const amount = (value: number) => formatAmount(value, unit, formatRounded);
+      const lines = values
+        .toSorted((a, b) => b.value - a.value)
+        .map(({ table, value, rowCount }) => {
+          const known = cited.findIndex(({ documentId }) => documentId === table.documentId);
+          const number = known < 0 ? cited.length + 1 : known + 1;
+          if (known < 0) cited.push({ ...tables.passage(table), tag: number });
+          const rows = rowCount === 1 ? '1 row' : `${formatNumber(rowCount)} rows`;
+          return `- ${plain(table.documentName)}: **${amount(value)}**, from ${rows} ${citationMark(number)}`;
+        });
+      return [
+        `**${calculationNames[calculation]} ${plain(name)} of each document**`,
+        lines.join('\n'),
+        ...describeDifference(values, amount),
+      ].join('\n\n');
+    });
+    if (all.length > chosen.length) {
+      parts.push(`${formatNumber(all.length - chosen.length)} more documents have such a table.`);
+    }
+    return {
+      text: parts.join('\n\n'),
+      cited,
+      attachments: buildSurface(
+        'answer',
+        compared.map(({ chart }) => chartBlock(chart)),
+      ),
+    };
   }
 
   /** Turns a description into a chart of one table. */
@@ -314,6 +384,21 @@ export class TableQuestions {
   #cite(table: TableItem) {
     return { ...this.#options.tables.passage(table), tag: 1 };
   }
+}
+
+/** Says how much more the largest value is than the smallest, which a person would calculate next. */
+function describeDifference(
+  values: ComparedColumn['values'],
+  amount: (value: number) => string,
+): string[] {
+  const order = values.toSorted((a, b) => b.value - a.value);
+  const [highest, lowest] = [order[0], order.at(-1)];
+  if (!highest || !lowest || highest.value === lowest.value) return [];
+  const change = growth(lowest.value, highest.value);
+  const share = change === null ? '' : ` (${formatPercent(change)})`;
+  const names = [highest, lowest].map(({ table }) => plain(table.documentName));
+  const difference = sum([highest.value, -lowest.value]);
+  return [`${names[0]} has ${amount(difference)}${share} more than ${names[1]}.`];
 }
 
 const columnId = (table: number, column: number) => `T${table + 1}C${column + 1}`;

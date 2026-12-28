@@ -1,5 +1,6 @@
 import {
   ChartNoAxesColumn,
+  Compass,
   FolderOpen,
   House,
   MessageSquareText,
@@ -21,6 +22,9 @@ const SummaryPage = lazy(() => import('../features/summary/summary-page'));
 const ChatPage = lazy(() => import('../features/chat/chat-page'));
 const SearchPage = lazy(() => import('../features/search/search-page'));
 const AnalyticsPage = lazy(() => import('../features/analytics/analytics-page'));
+const ExplorePage = lazy(() => import('../features/insights/explore-page'));
+const ComparePage = lazy(() => import('../features/insights/compare-page'));
+const PassagesPage = lazy(() => import('../features/insights/passages-page'));
 const SettingsPage = lazy(() => import('../features/settings/settings-page'));
 
 const pages: Record<Route['area'], ComponentType> = {
@@ -31,6 +35,9 @@ const pages: Record<Route['area'], ComponentType> = {
   chat: ChatPage,
   search: SearchPage,
   analytics: AnalyticsPage,
+  explore: ExplorePage,
+  compare: ComparePage,
+  passages: PassagesPage,
   settings: SettingsPage,
 };
 
@@ -39,14 +46,23 @@ const areas = [
   { area: 'library', label: 'Library', Icon: FolderOpen },
   { area: 'chat', label: 'Chat', Icon: MessageSquareText },
   { area: 'search', label: 'Search', Icon: Search },
+  { area: 'explore', label: 'Explore', Icon: Compass },
   { area: 'analytics', label: 'Analytics', Icon: ChartNoAxesColumn },
   { area: 'settings', label: 'Settings', Icon: Settings },
 ] as const;
 
+/** Pages that open from another area belong to it. */
+const parents: Partial<Record<Route['area'], Route['area']>> = {
+  document: 'library',
+  summary: 'library',
+  compare: 'explore',
+  passages: 'explore',
+};
+
 export function Layout() {
   const { route, navigate } = useNavigation();
   const Page = pages[route.area];
-  const activeArea = route.area === 'document' || route.area === 'summary' ? 'library' : route.area;
+  const activeArea = parents[route.area] ?? route.area;
 
   return (
     <div className="flex h-full">

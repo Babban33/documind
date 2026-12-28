@@ -5,6 +5,7 @@ import { useNavigation } from '../../app/navigation';
 import { Button, IconButton } from '../../components/button';
 import { ErrorState } from '../../components/states';
 import { formatDateAndTime, formatNumber, formatSize } from '../../lib/format';
+import { RelatedDocuments } from '../insights/related-documents';
 import type { DocumentActions } from './document-actions';
 import { statusNames, typeNames } from './document-names';
 import { useDocument } from './library-queries';
@@ -78,6 +79,15 @@ export function DocumentDetails({ documentId, actions, onClose }: DocumentDetail
                 Summary
               </Button>
             )}
+            {document.versionNumber > 0 && (
+              <Button
+                onClick={() =>
+                  navigate({ area: 'explore', tab: 'values', documentId: document.id })
+                }
+              >
+                Names and values
+              </Button>
+            )}
             <Button onClick={() => actions.reprocess([document.id])}>Process again</Button>
             <Button
               variant="danger"
@@ -88,6 +98,7 @@ export function DocumentDetails({ documentId, actions, onClose }: DocumentDetail
               Remove
             </Button>
           </div>
+          <RelatedDocuments documentId={document.id} />
         </>
       )}
     </aside>

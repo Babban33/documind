@@ -28,6 +28,19 @@ import { type Settings, settingsSchema } from '../domain/settings';
 import { summaryScopes, type SummaryState } from '../domain/summaries';
 import type { TableItem, TablePage, TableRow, TableSummary, Trend } from '../domain/tables';
 import type { OpenedDocument, ViewedCells, ViewedPage, ViewedSegment } from '../domain/viewer';
+import {
+  type ComparedFacts,
+  type ComparisonState,
+  type FoundValuesPage,
+  mostCompared,
+  type NamesState,
+  type RelatedDocument,
+  type SharedPassage,
+  type SharedTextPage,
+  type Topics,
+  valueKinds,
+} from '../domain/insights';
+import type { Source } from '../domain/source';
 import type { ErrorDetails } from '../errors';
 
 interface MethodDefinition<Input extends z.ZodTypeAny, Output> {
@@ -56,6 +69,9 @@ const summaryTarget = z
     targetId: z.number().int().min(0),
   })
   .strict();
+
+const compared = z.object({ documentIds: z.array(id).min(2).max(mostCompared) }).strict();
+const document = z.object({ documentId: id }).strict();
 
 /** Every request that the interface can make. The main process rejects anything else. */
 export const contract = {
@@ -96,7 +112,9 @@ export const contract = {
   ),
   /** Every document that matches, for actions on all of them. */
   'documents.ids': method<number[]>()(z.object({ filter: documentFilterSchema }).strict()),
-  'documents.get': method<DocumentDetails>()(z.object({ documentId: id }).strict()),
+  'documents.get': method<DocumentDetails>()(document),
+  /** Documents with the same text or about the same subject, closest first. */
+  'documents.related': method<RelatedDocument[]>()(document),
   'documents.remove': method<void>()(documentIds),
   /** Reads the documents again from the stored copy. */
   'documents.reprocess': method<void>()(documentIds),
@@ -144,6 +162,51 @@ export const contract = {
   /** Starts to write a summary, or continues with one that was stopped. */
   'summary.write': method<void>()(summaryTarget),
   'summary.stop': method<void>()(summaryTarget),
+
+  /** Groups of documents about the same subject, in the whole library or in one folder. */
+  'topics.get': method<Topics>()(z.object({ folderId: id.optional() }).strict()),
+  /** Pairs of documents that share text word for word. */
+  'shared.list': method<SharedTextPage>()(
+    z
+      .object({
+        documentId: id.optional(),
+        offset: z.number().int().min(0),
+        limit: z.number().int().min(1).max(200),
+      })
+      .strict(),
+  ),
+  'shared.passages': method<SharedPassage[]>()(z.object({ firstId: id, secondId: id }).strict()),
+
+  /** Names and values that were found in the text of documents. */
+  'values.list': method<FoundValuesPage>()(
+    z
+      .object({
+        kind: z.enum(valueKinds).optional(),
+        documentId: id.optional(),
+        text: z.string().max(200).optional(),
+        offset: z.number().int().min(0),
+        limit: z.number().int().min(1).max(200),
+      })
+      .strict(),
+  ),
+  'values.sources': method<Source[]>()(
+    z
+      .object({ kind: z.enum(valueKinds), key: z.string().max(1000), documentId: id.optional() })
+      .strict(),
+  ),
+  'names.get': method<NamesState>()(document),
+  /** Lets the model look for names of persons, organisations and places in a document. */
+  'names.find': method<void>()(document),
+  'names.stop': method<void>()(document),
+
+  'comparison.get': method<ComparisonState>()(compared),
+  /** What can be compared without a model. */
+  'comparison.facts': method<ComparedFacts>()(compared),
+  /** Compares the documents. The model chooses the aspects if there are none. */
+  'comparison.write': method<void>()(
+    compared.extend({ aspects: z.array(z.string().trim().min(1).max(80)).max(12) }),
+  ),
+  'comparison.stop': method<void>()(compared),
 
   /** The tables in the current versions of documents. */
   'tables.list': method<TablePage>()(

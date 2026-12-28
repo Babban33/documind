@@ -19,6 +19,7 @@ import {
 } from '../../shared/domain/documents';
 import { type AnswerNotes, type ChatScope, messageStatuses } from '../../shared/domain/chat';
 import type { ErrorCode } from '../../shared/errors';
+import { type StoredComparisonRow, valueKinds } from '../../shared/domain/insights';
 import { type ModelFacts, modelKinds } from '../../shared/domain/models';
 import type { SourceLocation, TextBox } from '../../shared/domain/location';
 import { type StoredCitation, summaryScopes } from '../../shared/domain/summaries';
@@ -416,6 +417,73 @@ export const summaryNotes = sqliteTable(
   (table) => [index('summary_notes_target').on(table.scope, table.targetId)],
 );
 
+/** What code found out about the text of a document. It is made again for each new text. */
+export const documentAnalyses = sqliteTable('document_analyses', {
+  documentId: integer('document_id')
+    .primaryKey()
+    .references(() => documents.id, { onDelete: 'cascade' }),
+  versionId: integer('version_id').notNull(),
+  createdAt: createdAt(),
+  /** The passages in which the model has looked for names so far. */
+  namesRead: integer('names_read').notNull().default(0),
+  hasNames: integer('has_names', { mode: 'boolean' }).notNull().default(false),
+});
+
+/** Numbers that stand for short phrases of a document. Equal texts have equal numbers. */
+export const fingerprints = sqliteTable(
+  'fingerprints',
+  {
+    hash: integer('hash').notNull(),
+    documentId: integer('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.hash, table.documentId] }),
+    index('fingerprints_document').on(table.documentId),
+  ],
+);
+
+/** The words that a document uses most, without those that every text contains. */
+export const documentTerms = sqliteTable(
+  'document_terms',
+  {
+    term: text('term').notNull(),
+    documentId: integer('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    label: text('label').notNull(),
+    count: integer('count').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.term, table.documentId] }),
+    index('document_terms_document').on(table.documentId),
+  ],
+);
+
+/** Documents with text in common. The first one has the smaller number. */
+export const sharedTexts = sqliteTable(
+  'shared_texts',
+  {
+    firstId: integer('first_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    secondId: integer('second_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    /** Words of the first document that are also in the second one. */
+    words: integer('words').notNull(),
+    /** Parts of each document that are in the other one, from 0 to 1. */
+    firstShare: real('first_share').notNull(),
+    secondShare: real('second_share').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.firstId, table.secondId] }),
+    index('shared_texts_second').on(table.secondId),
+  ],
+);
+
+/** Names and values that were found in the text of the current versions. */
 export const entities = sqliteTable(
   'entities',
   {
@@ -423,16 +491,40 @@ export const entities = sqliteTable(
     versionId: integer('version_id')
       .notNull()
       .references(() => documentVersions.id, { onDelete: 'cascade' }),
-    chunkId: integer('chunk_id').references(() => chunks.id, { onDelete: 'cascade' }),
-    kind: text('kind').notNull(),
+    documentId: integer('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    chunkId: integer('chunk_id')
+      .notNull()
+      .references(() => chunks.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: valueKinds }).notNull(),
+    /** What the document calls the value, for example "Invoice number". */
     label: text('label'),
+    /** Exactly as it is in the text. */
     value: text('value').notNull(),
+    /** The label and value without differences in case and spaces, to join equal ones. */
+    key: text('key').notNull(),
   },
   (table) => [
     index('entities_version').on(table.versionId),
-    index('entities_value').on(table.kind, table.value),
+    index('entities_chunk').on(table.chunkId),
+    index('entities_document').on(table.documentId, table.kind),
+    index('entities_key').on(table.kind, table.key, table.documentId),
   ],
 );
+
+/** The last comparison of each set of documents. */
+export const comparisons = sqliteTable('comparisons', {
+  /** The numbers of the documents in ascending order, such as "3,7". */
+  key: text('key').primaryKey(),
+  rows: json<StoredComparisonRow[]>('rows').notNull(),
+  /** The versions that were read, by the number of the document. */
+  versions: json<Record<string, number>>('versions').notNull(),
+  /** Statements that were left out, because their source did not confirm them. */
+  rejected: integer('rejected').notNull(),
+  modelName: text('model_name').notNull(),
+  createdAt: createdAt(),
+});
 
 export const charts = sqliteTable('charts', {
   id: id(),
