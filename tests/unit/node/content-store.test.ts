@@ -1,5 +1,14 @@
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import { once } from 'node:events';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { ContentStore } from '../../../src/core/db/content-store';
@@ -45,6 +54,30 @@ test('leaves nothing behind when a copy fails or is cancelled', async () => {
   await expect(store.add(write('a.txt', 'x'), AbortSignal.abort())).rejects.toThrow();
   expect(readdirSync(join(folder, 'content/incoming'))).toEqual([]);
   expect(await store.list()).toEqual([]);
+});
+
+/** Makes a file unreadable for a moment, as a virus scanner does on Windows. */
+async function lockForAMoment(path: string): Promise<void> {
+  if (process.platform !== 'win32') {
+    chmodSync(path, 0o000);
+    setTimeout(() => chmodSync(path, 0o600), 300);
+    return;
+  }
+  const script =
+    "$file = [IO.File]::Open($env:LOCKED, 'Open', 'Read', 'None'); 'locked'; Start-Sleep -Milliseconds 300; $file.Close()";
+  const env = { ...process.env, LOCKED: path };
+  const program = spawn('powershell', ['-NoProfile', '-Command', script], { env });
+  await once(program.stdout, 'data');
+}
+
+test('waits for a file that another program has locked for a moment', async () => {
+  const { store, write } = await setUp();
+  const path = write('a.txt', 'content');
+  await lockForAMoment(path);
+  expect(() => readFileSync(path)).toThrow();
+
+  const { hash } = await store.add(path);
+  expect(readFileSync(store.pathOf(hash), 'utf8')).toBe('content');
 });
 
 test('rejects a hash that could point outside the store', async () => {

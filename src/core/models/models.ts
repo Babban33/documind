@@ -10,6 +10,7 @@ import { type ContentStore, hashFile } from '../db/content-store';
 import type { Database } from '../db/database';
 import { models } from '../db/schema';
 import { toFileError } from '../library/file-check';
+import { whileLocked } from '../move-file';
 import { memoryLimit, planModel } from './memory-plan';
 
 export type Model = typeof models.$inferSelect;
@@ -149,7 +150,7 @@ export class Models {
       ({ hash } = await store.add(source));
       path = store.pathOf(hash);
     } else {
-      hash = await hashFile(source);
+      hash = await whileLocked(() => hashFile(source));
     }
 
     const existing = db.select().from(models).where(eq(models.hash, hash)).get();
