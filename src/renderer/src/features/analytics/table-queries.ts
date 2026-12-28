@@ -1,4 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
+import type { ChartRequest } from '@shared/domain/chart-request';
 import type { TrendRequest } from '@shared/domain/tables';
 import { request } from '../../lib/api';
 
@@ -60,6 +61,15 @@ export function useTrend(tableId: number, trend: TrendRequest) {
   return useQuery({
     queryKey: ['tables', 'trend', tableId, trend],
     queryFn: () => request('tables.trend', { tableId, trend }),
+    placeholderData: keepPreviousData,
+    ...unchanging,
+  });
+}
+
+export function useChart(tableId: number, chart: ChartRequest) {
+  return useQuery({
+    queryKey: ['tables', 'chart', tableId, chart],
+    queryFn: () => request('tables.chart', { tableId, chart }),
     placeholderData: keepPreviousData,
     ...unchanging,
   });

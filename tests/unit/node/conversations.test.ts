@@ -29,6 +29,8 @@ function setUp() {
     kind: 'lookup',
     meaning: 'used',
     coverage: { used: 1, total: 1 },
+    lacksTable: null,
+    attachments: [],
   };
   const ask = vi.fn<(question: Question, options?: AskOptions) => Promise<Answer>>(() =>
     Promise.resolve(answer),
@@ -204,4 +206,16 @@ test('renames and removes conversations', async () => {
   expect(chat.list()).toEqual([]);
   expect(db.select().from(messages).all()).toEqual([]);
   expect(() => chat.get(id)).toThrow();
+});
+
+test('keeps the charts of an answer', async () => {
+  const { ask, answer, say, create } = setUp();
+  const attachments = [{ version: '1.0' }];
+  ask.mockResolvedValueOnce({ ...answer, attachments });
+  const id = await say('Draw it');
+  expect(
+    create()
+      .get(id)
+      .messages.map((message) => message.attachments),
+  ).toEqual([[], attachments]);
 });

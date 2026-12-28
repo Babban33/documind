@@ -6,8 +6,10 @@ import type { Evidence } from './evidence';
  * - `lookup`: something that a few passages state
  * - `comparison`: needs passages of every document that is compared
  * - `overview`: about whole documents, so that no single passage answers it
+ * - `calculation`: a number that has to be calculated from the rows of a table
+ * - `chart`: asks for a drawing
  */
-export const questionKinds = ['lookup', 'comparison', 'overview'] as const;
+export const questionKinds = ['lookup', 'comparison', 'overview', 'calculation', 'chart'] as const;
 export type QuestionKind = (typeof questionKinds)[number];
 
 /** An earlier question with its answer. */
@@ -31,8 +33,10 @@ export function understandingRequest(
     'You prepare questions about documents for a search engine. Reply with JSON.',
     'kind:',
     '- "lookup": asks for facts, for example "When does the contract end?"',
-    '- "comparison": asks for differences between two or more documents, products, people or periods, for example "Compare the revenue of 2023 and 2024"',
+    '- "comparison": asks to compare, or for differences between two or more documents, products, people or periods, for example "Compare the revenue of 2023 and 2024"',
     '- "overview": asks for a summary, the topics or the main points of whole documents, for example "What are these files about?"',
+    '- "calculation": asks for one number that has to be calculated from many rows of a table: a total, an average, how many there are, the highest or the lowest. For example "How many orders came from Spain?"',
+    '- "chart": asks to draw, plot or show a chart or graph, for example "Show the sales of each region as a bar chart"',
   ];
   if (history.length === 0) {
     return {
@@ -77,6 +81,8 @@ const answerRules = [
 
 const kindRules: Record<QuestionKind, string> = {
   lookup: '',
+  calculation: '',
+  chart: '',
   comparison: '\nName each thing that is compared, then the differences as a list.',
   overview:
     '\nThe sources are parts of the documents. Summarise what they show, and name the documents.',

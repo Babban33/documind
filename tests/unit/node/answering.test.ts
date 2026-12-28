@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { Answering, type AskOptions, type Question } from '../../../src/core/answering/answering';
 import { chooseEvidence, type Evidence } from '../../../src/core/answering/evidence';
 import { quoteSource } from '../../../src/core/answering/prompts';
+import type { TableQuestions } from '../../../src/core/answering/table-questions';
 import { spread } from '../../../src/core/search/search';
 import type { GenerateRequest } from '../../../src/node-shared/inference';
 import type { SearchResult } from '../../../src/shared/domain/search';
@@ -33,6 +34,7 @@ function setUp({ contextSize = 8192 } = {}) {
       contextSize,
       threads: 0,
     });
+  const calculate = vi.fn<TableQuestions['answer']>(() => Promise.resolve(undefined));
   const answering = new Answering({
     runtime: {
       generate: (request, options) => load().then(() => provider.generate(request, options)),
@@ -42,6 +44,7 @@ function setUp({ contextSize = 8192 } = {}) {
       },
     },
     search,
+    tables: { answer: calculate },
     documentIds: (filter) => library.documentIds(filter),
     settings: () => defaultSettings,
   });
@@ -49,7 +52,7 @@ function setUp({ contextSize = 8192 } = {}) {
     answering.ask({ text, history: [], ...more }, options);
   /** The message with the sources that the model read. */
   const prompt = () => lastMessage(model.requests.at(-1) as GenerateRequest);
-  return { ...extended, model, ask, prompt };
+  return { ...extended, model, ask, prompt, calculate };
 }
 
 const names = (evidence: Evidence[]) => evidence.map(({ documentName }) => documentName);
@@ -223,4 +226,38 @@ test('stops when the person cancels', async () => {
     },
   );
   await expect(answer).rejects.toMatchObject({ name: 'AbortError' });
+});
+
+test('calculates with tables, and uses the text if no table suits the question', async () => {
+  const { add, embedAll, ask, model, calculate } = setUp();
+  add({ name: 'budget.pdf', pages: ['The budget is 5 euros.'] });
+  await embedAll();
+  model.understood = { kind: 'chart' };
+  const steps: string[] = [];
+  const attachments = [{ chart: true }];
+  calculate.mockResolvedValueOnce({ text: '**Budget** [[1]]', cited: [], attachments });
+  expect(
+    await ask('Draw the budget', { documentIds: [1] }, { onStep: (step) => steps.push(step) }),
+  ).toMatchObject({ status: 'answered', kind: 'chart', attachments, lacksTable: null });
+  expect(calculate.mock.lastCall?.slice(0, 3)).toEqual(['Draw the budget', 'chart', [1]]);
+  expect(steps).toEqual(['understanding', 'searching', 'calculating']);
+
+  expect(await ask('Draw the budget')).toMatchObject({
+    text: 'The budget is 5 euros [[1]].',
+    kind: 'lookup',
+    attachments: [],
+    lacksTable: 'chart',
+  });
+  model.understood = { kind: 'calculation' };
+  expect(await ask('What is the total budget?')).toMatchObject({ lacksTable: 'calculation' });
+  expect(calculate.mock.lastCall?.[4]).toMatchObject({ isCertain: true });
+
+  // The model must not add up numbers itself, even if it takes this for a simple question.
+  model.understood = { kind: 'lookup' };
+  await ask('What is the average budget?');
+  expect(calculate).toHaveBeenCalledTimes(4);
+  expect(calculate.mock.lastCall?.[1]).toBe('calculation');
+  expect(calculate.mock.lastCall?.[4]).toMatchObject({ isCertain: false });
+  await ask('What is the budget?');
+  expect(calculate).toHaveBeenCalledTimes(4);
 });

@@ -26,7 +26,8 @@ export const messageStatuses = [
 export type MessageStatus = (typeof messageStatuses)[number];
 
 /** What happens while a person waits for an answer. */
-export type AnswerStep = 'understanding' | 'searching' | 'loading' | 'reading' | 'writing';
+export type AnswerStep =
+  'understanding' | 'searching' | 'calculating' | 'loading' | 'reading' | 'writing';
 
 export interface AnswerNotes {
   meaning: MeaningSearch;
@@ -36,6 +37,8 @@ export interface AnswerNotes {
   isOverview: boolean;
   /** The answer reached the longest permitted length. */
   isCut: boolean;
+  /** What was asked for but could not be made, because no table has the numbers for it. */
+  lacksTable?: 'chart' | 'calculation' | null;
 }
 
 export interface ChatMessage {
@@ -49,6 +52,8 @@ export interface ChatMessage {
   error: ErrorDetails | null;
   notes: AnswerNotes | null;
   citations: Citation[];
+  /** A2UI messages with charts. Empty if there are none. */
+  attachments: unknown[];
 }
 
 export interface ConversationItem {

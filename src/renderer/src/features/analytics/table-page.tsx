@@ -10,6 +10,7 @@ import { Tabs } from '../../components/tabs';
 import { request } from '../../lib/api';
 import { formatNumber, formatValue } from '../../lib/format';
 import { useLibraryAction } from '../library/library-queries';
+import { TableChart } from './table-chart';
 import { TableStatistics } from './table-statistics';
 import { TableTrend } from './table-trend';
 import { useOpenSource } from './use-open-source';
@@ -116,6 +117,15 @@ function Results({ table }: { table: TableItem }) {
             <LoadingState label="Calculating" />
           ),
         },
+        ...(summary
+          ? [
+              {
+                id: 'chart',
+                label: 'Chart',
+                content: <TableChart table={table} summary={summary} />,
+              },
+            ]
+          : []),
         ...(hasTrend
           ? [
               {

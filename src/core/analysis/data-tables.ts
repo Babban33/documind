@@ -1,8 +1,10 @@
 import { and, asc, count, eq, gt, or, sql, type SQL } from 'drizzle-orm';
-import { isEmptyMark } from '../../shared/domain/cells';
+import type { CalculatedChart, ChartRequest } from '../../shared/domain/chart-request';
 import type { CellValue, TableColumn } from '../../shared/domain/documents';
+import type { SourceLocation } from '../../shared/domain/location';
+import type { SearchResult } from '../../shared/domain/search';
+import { parseRange } from '../../shared/domain/cells';
 import {
-  isIdentifier,
   type CellReference,
   type ColumnSummary,
   type TableItem,
@@ -15,10 +17,18 @@ import {
 } from '../../shared/domain/tables';
 import { AppError } from '../../shared/errors';
 import type { Database } from '../db/database';
-import { dataRows, dataTables, documents, documentVersions } from '../db/schema';
+import { chunks, dataRows, dataTables, documents, documentVersions } from '../db/schema';
 import type { Library } from '../library/library';
 import { choosePeriods, type Period, readPeriod, readPeriods } from './periods';
+import {
+  calculateChart,
+  calculateValue,
+  type CalculatedValue,
+  canAdd,
+  type ValueRequest,
+} from './charts';
 import { average, describeTrend, deviation, growth, median, sum } from './statistics';
+import { isBlank } from './values';
 
 const rowsInBlock = 2000;
 const frequentValues = 5;
@@ -29,6 +39,7 @@ export interface TableFilter {
   documentId?: number | undefined;
   /** A part of the name of the table or its document. */
   name?: string | undefined;
+  confirmed?: boolean | undefined;
 }
 
 type RowReference = Omit<TableRow, 'cells'>;
@@ -38,10 +49,6 @@ const referenceOf = ({ position, sourceRow, excerpt }: TableRow): RowReference =
   excerpt,
 });
 
-/** Marks that people write into empty cells. */
-const isBlank = (value: CellValue | undefined) =>
-  value === null || value === undefined || (typeof value === 'string' && isEmptyMark(value));
-
 /** Rows such as "Total" repeat values of other rows. */
 export function isTotalRow(cells: CellValue[]): boolean {
   const label = cells.find((cell) => !isBlank(cell));
@@ -50,8 +57,6 @@ export function isTotalRow(cells: CellValue[]): boolean {
     label.trim(),
   );
 }
-
-const canAdd = (column: TableColumn) => column.unit !== '%' && !isIdentifier(column);
 
 /** Finds and calculates with the tables of documents. The language model has no part in this. */
 export class DataTables {
@@ -64,13 +69,14 @@ export class DataTables {
   }
 
   /** The tables of the current versions. */
-  list({ documentId, name }: TableFilter, offset: number, limit: number): TablePage {
+  list({ documentId, name, confirmed }: TableFilter, offset: number, limit: number): TablePage {
     const contains = (column: typeof dataTables.name | typeof documents.name) =>
       sql`instr(lower(${column}), lower(${name})) > 0`;
     const condition = and(
       eq(documents.currentVersionId, dataTables.versionId),
       documentId === undefined ? undefined : eq(documents.id, documentId),
       name ? or(contains(dataTables.name), contains(documents.name)) : undefined,
+      confirmed === undefined ? undefined : eq(dataTables.confirmed, confirmed),
     );
     const [total] = this.#db
       .select({ value: count() })
@@ -130,6 +136,35 @@ export class DataTables {
       .all();
   }
 
+  /** The text of the document where the table starts, so that a calculation can be checked. */
+  passage(table: TableItem): SearchResult {
+    const { documentId, documentName, documentType: type, folderPath, versionNumber } = table;
+    const near = this.#db
+      .select({ id: chunks.id, text: chunks.text, location: chunks.location })
+      .from(chunks)
+      .innerJoin(dataTables, eq(dataTables.versionId, chunks.versionId))
+      .where(eq(dataTables.id, table.id))
+      .orderBy(asc(chunks.ordinal))
+      .all()
+      .filter(({ location }) => isNear(location, table.location));
+    const [first] = this.rows(table.id, 0, 1);
+    const start = squeeze(first?.excerpt ?? '');
+    const found =
+      (start ? near.find(({ text }) => squeeze(text).includes(start)) : undefined) ?? near[0];
+    return {
+      // Search passages are made after the tables, so there can be none yet.
+      chunkId: found?.id ?? 0,
+      documentId,
+      documentName,
+      type,
+      folderPath,
+      versionNumber,
+      location: table.location,
+      text: found?.text ?? table.columns.map(({ name }) => name).join(' | '),
+      matches: [],
+    };
+  }
+
   /** The user looked at a table that was found by its layout, and it is right. */
   confirm(tableId: number): void {
     this.get(tableId);
@@ -176,12 +211,42 @@ export class DataTables {
     };
   }
 
+  async chart(tableId: number, request: ChartRequest): Promise<CalculatedChart> {
+    const { table, rows } = await this.#read(tableId);
+    return calculateChart(table, rows, request);
+  }
+
+  /** Calculates one number, such as the average of a column. */
+  async value(tableId: number, request: ValueRequest): Promise<CalculatedValue> {
+    const { table, rows } = await this.#read(tableId);
+    return calculateValue(table, rows, request);
+  }
+
   async trend(tableId: number, request: TrendRequest): Promise<Trend> {
     const { table, rows } = await this.#read(tableId);
     return request.by === 'rows'
       ? trendOfRows(table.columns, rows, request)
       : trendOfColumns(table.columns, rows, request.row);
   }
+}
+
+const squeeze = (text: string) => text.replace(/[\s|]+/g, ' ').trim();
+
+/** Whether a passage can hold the start of a table. */
+function isNear(passage: SourceLocation, table: SourceLocation): boolean {
+  if (passage.kind === 'page' && table.kind === 'page') return passage.page === table.page;
+  if (passage.kind === 'section' && table.kind === 'section') {
+    return passage.headings.join('\n') === table.headings.join('\n');
+  }
+  if (passage.kind === 'lines' && table.kind === 'lines') {
+    return passage.start <= table.end && passage.end >= table.start;
+  }
+  if (passage.kind === 'cells' && table.kind === 'cells') {
+    const [a, b] = [parseRange(passage.range), parseRange(table.range)];
+    if (passage.sheet !== table.sheet || !a || !b) return false;
+    return a.firstRow <= b.lastRow && a.lastRow >= b.firstRow;
+  }
+  return false;
 }
 
 function summarise(column: TableColumn, index: number, rows: TableRow[]): ColumnSummary {

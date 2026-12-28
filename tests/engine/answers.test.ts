@@ -1,6 +1,11 @@
 import { expect, test } from 'vitest';
 import { Answering, type Question } from '../../src/core/answering/answering';
+import { TableQuestions } from '../../src/core/answering/table-questions';
+import type { GenerateRequest } from '../../src/node-shared/inference';
+import type { CellValue, TableColumn } from '../../src/shared/domain/documents';
+import type { ModelKind } from '../../src/shared/domain/models';
 import { defaultSettings } from '../../src/shared/domain/settings';
+import { numberColumn, setUpTables, textColumn } from '../unit/node/table-set-up';
 import { hasModels, setUpRealLibrary } from './library';
 import { passages } from './relevance-set';
 
@@ -14,7 +19,47 @@ interface Case {
   kind?: string;
 }
 
+/** Tables that code calculates with. The text of their documents is made from them. */
+const data: Record<string, { columns: TableColumn[]; rows: CellValue[][] }> = {
+  'orders.csv': {
+    columns: [
+      { name: 'Date', type: 'date' },
+      textColumn('Customer'),
+      textColumn('Product'),
+      numberColumn('Quantity'),
+      numberColumn('Amount', '€'),
+    ],
+    rows: [
+      ['2025-01-14', 'Brightwater', 'Desk', 4, 1600],
+      ['2025-01-20', 'Kestrel', 'Lamp', 10, 350],
+      ['2025-02-03', 'Brightwater', 'Lamp', 6, 210],
+      ['2025-02-17', 'Orchard', 'Desk', 2, 800],
+      ['2025-03-05', 'Kestrel', 'Chair', 12, 1080],
+      ['2025-03-21', 'Orchard', 'Desk', 5, 2000],
+    ],
+  },
+  'headcount.xlsx': {
+    columns: [
+      textColumn('Department'),
+      numberColumn('2023'),
+      numberColumn('2024'),
+      numberColumn('2025'),
+    ],
+    rows: [
+      ['Engineering', 24, 31, 38],
+      ['Support', 12, 12, 15],
+      ['Marketing', 7, 9, 8],
+    ],
+  },
+};
+
 const documents = {
+  ...Object.fromEntries(
+    Object.entries(data).map(([name, { columns, rows }]) => [
+      name,
+      [columns.map((column) => column.name), ...rows].map((row) => row.join(' | ')).join('\n'),
+    ]),
+  ),
   ...passages,
   'sales-2025.csv':
     'Month | Region | Revenue | Cost\nJan | North | 12000 | 8000\nFeb | North | 13500 | 8200',
@@ -71,6 +116,43 @@ const cases: Case[] = [
     sources: ['sales-2025.csv', 'sales-2026.csv'],
     kind: 'comparison',
   },
+  {
+    question: 'What is the total amount of all orders?',
+    contains: ['€6,040'],
+    sources: ['orders.csv'],
+    kind: 'calculation',
+  },
+  {
+    question: 'What is the average amount of the orders of Kestrel?',
+    contains: ['€715'],
+    sources: ['orders.csv'],
+    kind: 'calculation',
+  },
+  {
+    question: 'How many orders are for a desk?',
+    contains: [/\b3\b/],
+    sources: ['orders.csv'],
+    kind: 'calculation',
+  },
+  {
+    question: 'Show the order amount of each customer as a pie chart.',
+    contains: [/Orchard with €2,800/],
+    sources: ['orders.csv'],
+    kind: 'chart',
+  },
+  {
+    question: 'Draw a line chart of the order amounts per month.',
+    contains: [/from €1,950 to €3,080/],
+    sources: ['orders.csv'],
+    kind: 'chart',
+  },
+  {
+    question: 'Plot how the headcount developed over the years.',
+    contains: [/from 43 to 61/],
+    sources: ['headcount.xlsx'],
+    kind: 'chart',
+  },
+  { question: 'Draw a chart of the rainfall in Lisbon.' },
   { question: 'What is the salary of the managing director?' },
   { question: 'What is the capital of France?' },
   { question: 'How many bicycles were sold in Japan in 2021?' },
@@ -80,16 +162,26 @@ test.skipIf(!hasModels('embedding', 'llm'))(
   'answers from the documents and refuses to guess',
   { timeout: 600_000 },
   async () => {
-    const { search, provider, library } = await setUpRealLibrary(documents, ['embedding', 'llm']);
+    const set = await setUpRealLibrary(documents, ['embedding', 'llm']);
+    const { search, provider, library, documentIds } = set;
+    const { tables, addTable } = setUpTables(set);
+    for (const [documentName, { columns, rows }] of Object.entries(data)) {
+      addTable(columns, rows, {
+        name: documentName,
+        documentId: documentIds[documentName] ?? 0,
+      });
+    }
+    const runtime = {
+      generate: (request: GenerateRequest, options: object) => provider.generate(request, options),
+      countTokens: async (kind: ModelKind, texts: string[]) => ({
+        counts: await provider.countTokens(kind, texts),
+        contextSize: 8192,
+      }),
+    };
     const answering = new Answering({
-      runtime: {
-        generate: (request, options) => provider.generate(request, options),
-        countTokens: async (kind, texts) => ({
-          counts: await provider.countTokens(kind, texts),
-          contextSize: 8192,
-        }),
-      },
+      runtime,
       search,
+      tables: new TableQuestions({ runtime, tables }),
       documentIds: (filter) => library.documentIds(filter),
       settings: () => ({ ...defaultSettings, temperature: 0 }),
     });

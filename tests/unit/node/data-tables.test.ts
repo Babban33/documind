@@ -1,61 +1,15 @@
 import { eq } from 'drizzle-orm';
 import { expect, test } from 'vitest';
-import { DataTables, isTotalRow } from '../../../src/core/analysis/data-tables';
-import { dataRows, dataTables, documents, documentVersions } from '../../../src/core/db/schema';
-import type { CellValue, TableColumn } from '../../../src/shared/domain/documents';
-import type { SourceLocation } from '../../../src/shared/domain/location';
+import { isTotalRow } from '../../../src/core/analysis/data-tables';
+import { documents } from '../../../src/core/db/schema';
 import { columnSource, rowSource } from '../../../src/shared/domain/tables';
 import { setUpSearch } from './search-set-up';
-
-const text = (name: string): TableColumn => ({ name, type: 'text' });
-const number = (name: string, unit?: string): TableColumn => ({
-  name,
-  type: 'number',
-  ...(unit ? { unit } : {}),
-});
-
-function setUp() {
-  const { db, library, add } = setUpSearch();
-  const tables = new DataTables(db, library);
-  const addTable = (
-    columns: TableColumn[],
-    rows: CellValue[][],
-    { confirmed = true, name = 'Sales', documentName = 'sales.xlsx' } = {},
-  ) => {
-    const documentId = add({ name: documentName, pages: ['Text'] });
-    const { versionId } = db
-      .select({ versionId: documentVersions.id })
-      .from(documentVersions)
-      .where(eq(documentVersions.documentId, documentId))
-      .get() ?? { versionId: 0 };
-    const location: SourceLocation = { kind: 'cells', sheet: 'S', range: 'B1:D9' };
-    const { tableId } = db
-      .insert(dataTables)
-      .values({
-        versionId,
-        ordinal: 0,
-        name,
-        location,
-        columns,
-        rowCount: rows.length,
-        confirmed,
-      })
-      .returning({ tableId: dataTables.id })
-      .get();
-    for (const [position, cells] of rows.entries()) {
-      db.insert(dataRows)
-        .values({ tableId, position, sourceRow: position + 2, cells })
-        .run();
-    }
-    return tableId;
-  };
-  return { db, library, tables, addTable };
-}
+import { numberColumn, setUpTables, textColumn } from './table-set-up';
 
 test('describes columns with blanks, notes and totals', async () => {
-  const { tables, addTable } = setUp();
+  const { tables, addTable } = setUpTables(setUpSearch());
   const tableId = addTable(
-    [text('Region'), number('Revenue', '€'), { name: 'Paid', type: 'date' }],
+    [textColumn('Region'), numberColumn('Revenue', '€'), { name: 'Paid', type: 'date' }],
     [
       ['North', 0.1, '2025-01-31'],
       ['South', null, '2024-12-01'],
@@ -102,9 +56,13 @@ test('describes columns with blanks, notes and totals', async () => {
 });
 
 test('does not add percentages, numbers that name something, or mixed currencies', async () => {
-  const { tables, addTable } = setUp();
+  const { tables, addTable } = setUpTables(setUpSearch());
   const tableId = addTable(
-    [number('Order No.'), number('Share', '%'), { ...number('Price'), hasMixedUnits: true }],
+    [
+      numberColumn('Order No.'),
+      numberColumn('Share', '%'),
+      { ...numberColumn('Price'), hasMixedUnits: true },
+    ],
     [
       [1001, 40, 5],
       [1002, 60, 7],
@@ -117,9 +75,9 @@ test('does not add percentages, numbers that name something, or mixed currencies
 });
 
 test('follows values over the periods in the rows', async () => {
-  const { tables, addTable } = setUp();
+  const { tables, addTable } = setUpTables(setUpSearch());
   const tableId = addTable(
-    [text('Month'), text('Region'), number('Revenue')],
+    [textColumn('Month'), textColumn('Region'), numberColumn('Revenue')],
     [
       ['Mar 2025', 'North', 300],
       ['Jan 2025', 'North', 100],
@@ -152,9 +110,9 @@ test('follows values over the periods in the rows', async () => {
 });
 
 test('follows values over the periods in the columns', async () => {
-  const { tables, addTable } = setUp();
+  const { tables, addTable } = setUpTables(setUpSearch());
   const tableId = addTable(
-    [text('Cost'), number('2025'), number('2024')],
+    [textColumn('Cost'), numberColumn('2025'), numberColumn('2024')],
     [
       ['Rent', 110, 100],
       ['Energy', 45, 50],
@@ -178,8 +136,8 @@ test('follows values over the periods in the columns', async () => {
 });
 
 test('calculates with a guessed table only after the user confirmed it', async () => {
-  const { tables, addTable } = setUp();
-  const tableId = addTable([number('Value')], [[1], [2]], { confirmed: false });
+  const { tables, addTable } = setUpTables(setUpSearch());
+  const tableId = addTable([numberColumn('Value')], [[1], [2]], { confirmed: false });
   expect(tables.get(tableId).confirmed).toBe(false);
   expect(tables.rows(tableId, 1, 10)).toMatchObject([{ position: 1, cells: [2] }]);
   await expect(tables.summary(tableId)).rejects.toMatchObject({ code: 'TABLE_UNCONFIRMED' });
@@ -191,9 +149,9 @@ test('calculates with a guessed table only after the user confirmed it', async (
 });
 
 test('lists the tables of current versions and filters them', () => {
-  const { db, library, tables, addTable } = setUp();
-  addTable([number('A')], [[1]], { name: 'Costs', documentName: 'b.xlsx' });
-  addTable([number('A')], [[1]], { name: 'Sales', documentName: 'a.xlsx' });
+  const { db, library, tables, addTable } = setUpTables(setUpSearch());
+  addTable([numberColumn('A')], [[1]], { name: 'Costs', documentName: 'b.xlsx' });
+  addTable([numberColumn('A')], [[1]], { name: 'Sales', documentName: 'a.xlsx' });
   const list = (filter = {}) => tables.list(filter, 0, 10);
   expect(list()).toMatchObject({
     total: 2,
@@ -227,7 +185,7 @@ test.each([
 });
 
 test('links rows and cells to their place in the document', () => {
-  const columns = [text('a'), text('b'), text('c')];
+  const columns = [textColumn('a'), textColumn('b'), textColumn('c')];
   const row = { position: 0, sourceRow: 12, excerpt: null };
   const cells = { columns, location: { kind: 'cells' as const, sheet: 'S', range: 'B1:D20' } };
   expect(rowSource(cells, row).location).toMatchObject({ range: 'B12:D12' });
