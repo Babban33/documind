@@ -45,7 +45,8 @@ const end = '(?![\\p{L}\\p{N}])';
 const rules: { kind: ValueKind; pattern: RegExp; accepts?: (text: string) => boolean }[] = [
   {
     kind: 'email',
-    pattern: /[\p{L}\p{N}][\p{L}\p{N}._%+-]*@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu,
+    // Without the limit, a long text without spaces would be read again from each of its letters.
+    pattern: /[\p{L}\p{N}][\p{L}\p{N}._%+-]{0,63}@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu,
   },
   { kind: 'url', pattern: /(?:https?:\/\/|\bwww\.)[^\s<>"'()[\]{}|]*[\p{L}\p{N}/]/giu },
   {
@@ -92,7 +93,10 @@ const rules: { kind: ValueKind; pattern: RegExp; accepts?: (text: string) => boo
   {
     kind: 'reference',
     // Letters and digits with separators, such as "RE-2023-1187".
-    pattern: new RegExp(`${start}[A-Z]{1,6}\\d{0,3}(?:[-/]?\\d+)(?:[-/][A-Z\\d]+)*${end}`, 'gu'),
+    pattern: new RegExp(
+      `${start}[A-Z]{1,6}\\d{0,3}(?:[-/]?\\d+)(?:[-/][A-Z\\d]+){0,12}(?![\\p{L}\\p{N}]|[-/][A-Z\\d])`,
+      'gu',
+    ),
     accepts: (text) => /[-/]/.test(text) && text.replace(/\D/g, '').length >= 3 && text.length > 5,
   },
 ];
