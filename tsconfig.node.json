@@ -18,6 +18,7 @@
     "tests/unit/node/**/*.ts",
     "tests/e2e/**/*.ts",
     "tests/engine/**/*.ts",
+    "tests/packaged/**/*.ts",
     "tests/performance/**/*.ts"
   ]
 }

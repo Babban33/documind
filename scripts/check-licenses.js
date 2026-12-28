@@ -1,6 +1,5 @@
 // Fails when a dependency has a licence that has not been reviewed for distribution with the app.
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { packages, shippedPackages } from './shipped-packages.js';
 
 const shipped = new Set([
   '0BSD',
@@ -29,13 +28,12 @@ function isAllowed(license, allowed) {
     .some((option) => option.split(' AND ').every((name) => allowed.has(name)));
 }
 
-const lockfile = resolve(import.meta.dirname, '..', 'package-lock.json');
-const { packages } = JSON.parse(readFileSync(lockfile, 'utf8'));
+const shippedPaths = shippedPackages();
 const dependencies = Object.entries(packages).filter(([path]) => path !== '');
 
 const rejected = dependencies.filter(
-  ([path, { dev, license }]) =>
-    !isAllowed(reviewed.get(path) ?? license, dev ? developmentOnly : shipped),
+  ([path, { license }]) =>
+    !isAllowed(reviewed.get(path) ?? license, shippedPaths.has(path) ? shipped : developmentOnly),
 );
 
 for (const [path, { version, license }] of rejected) {
@@ -45,4 +43,6 @@ if (rejected.length > 0) {
   console.error('Review these licences, then update scripts/check-licenses.js.');
   process.exit(1);
 }
-console.log(`${dependencies.length} dependency licences are acceptable.`);
+console.log(
+  `${dependencies.length} dependency licences are acceptable, ${shippedPaths.size} of them for distribution.`,
+);
