@@ -13,6 +13,7 @@ export default defineConfig({
         input: {
           index: resolve(import.meta.dirname, 'src/main/index.ts'),
           core: resolve(import.meta.dirname, 'src/core/index.ts'),
+          restorer: resolve(import.meta.dirname, 'src/core/restorer.ts'),
           parser: resolve(import.meta.dirname, 'src/parser/index.ts'),
           ai: resolve(import.meta.dirname, 'src/ai/index.ts'),
         },

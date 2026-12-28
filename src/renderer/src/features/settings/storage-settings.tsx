@@ -8,6 +8,7 @@ import { ErrorState, LoadingState } from '../../components/states';
 import { type Column, Table } from '../../components/table';
 import { request } from '../../lib/api';
 import { formatNumber, formatSize } from '../../lib/format';
+import { BackupSettings } from './backup-settings';
 import { useStorage } from './settings-queries';
 
 interface Row {
@@ -33,6 +34,7 @@ const toRows = (storage: StorageUse): Row[] => [
   { name: 'Copied models', ...storage.models },
   { name: 'Recognition languages', ...storage.languages },
   { name: 'Copies from before updates', ...storage.updateCopies },
+  { name: 'Library from before the last restore', ...storage.previous },
 ];
 
 /** Shows what DocuMind keeps on this computer, and removes what is not needed. */
@@ -68,6 +70,7 @@ export function StorageSettings() {
         </p>
         {failure && <ErrorState error={failure} />}
       </div>
+      <BackupSettings previous={storage.previous} />
       <ActionField
         title="Earlier versions"
         action={

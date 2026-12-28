@@ -1,6 +1,7 @@
 import { readdir, rm, stat, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
 import { asc, eq, inArray } from 'drizzle-orm';
+import { restoreFolders } from '../../node-shared/restore-folders';
 import type { StorageUse, StoredPart } from '../../shared/domain/storage';
 import { type Database, updateCopiesFolder } from '../db/database';
 import {
@@ -41,11 +42,12 @@ export class Storage {
       return { count: chosen.length, size: sum(files.map(([, size]) => size)) };
     };
     const copied = this.#db.select().from(models).where(eq(models.managed, true)).all();
-    const [{ bavail, bsize }, database, languages, updateCopies] = await Promise.all([
+    const [{ bavail, bsize }, database, languages, updateCopies, previous] = await Promise.all([
       statfs(folder),
       Promise.all(['library.db', 'library.db-wal'].map((name) => fileSize(join(folder, name)))),
       folderSize(join(folder, 'languages')),
       folderSize(join(folder, updateCopiesFolder)),
+      folderSize(join(folder, restoreFolders.previous)),
     ]);
     return {
       folder,
@@ -57,6 +59,7 @@ export class Storage {
       models: { count: copied.length, size: sum(copied.map(({ size }) => size)) },
       languages,
       updateCopies,
+      previous,
     };
   }
 
@@ -79,6 +82,11 @@ export class Storage {
 
   async removeUpdateCopies(): Promise<void> {
     await rm(join(this.#dataFolder, updateCopiesFolder), { recursive: true, force: true });
+  }
+
+  async removePrevious(): Promise<void> {
+    const folder = join(this.#dataFolder, restoreFolders.previous);
+    await rm(folder, { recursive: true, force: true, maxRetries: 5 });
   }
 
   #versions() {
@@ -138,7 +146,8 @@ const fileSize = (path: string) =>
   );
 
 async function folderSize(folder: string): Promise<StoredPart> {
-  const names = await readdir(folder).catch(() => []);
-  const sizes = await Promise.all(names.map((name) => fileSize(join(folder, name))));
-  return { count: names.length, size: sum(sizes) };
+  const entries = await readdir(folder, { recursive: true, withFileTypes: true }).catch(() => []);
+  const files = entries.filter((entry) => entry.isFile());
+  const sizes = await Promise.all(files.map((file) => fileSize(join(file.parentPath, file.name))));
+  return { count: files.length, size: sum(sizes) };
 }

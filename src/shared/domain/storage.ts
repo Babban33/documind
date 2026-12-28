@@ -22,4 +22,6 @@ export interface StorageUse {
   languages: StoredPart;
   /** Copies of the database that were made before updates. */
   updateCopies: StoredPart;
+  /** The library that the last restored backup replaced. */
+  previous: StoredPart;
 }

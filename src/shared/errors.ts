@@ -92,7 +92,7 @@ const messages = {
   },
   DISK_FULL: {
     message: 'There is not enough free disk space.',
-    action: 'Free some space, then process the document again.',
+    action: 'Free some space, then try again.',
   },
   LANGUAGE_INVALID: {
     message: 'This is not a language file that text recognition can use.',
@@ -137,6 +137,30 @@ const messages = {
   MEMORY_LOW: {
     message: 'There is not enough free memory for the model at the moment.',
     action: 'Close other applications, or choose a smaller model in the settings.',
+  },
+  BACKUP_INVALID: {
+    message: 'This folder is not a DocuMind backup.',
+    action: 'Choose the folder whose name starts with "DocuMind backup".',
+  },
+  BACKUP_DAMAGED: {
+    message: 'This backup is damaged or incomplete. Your library was not changed.',
+    action: 'Copy the backup again from where you keep it, or choose another one.',
+  },
+  BACKUP_NEWER: {
+    message: 'This backup was made by a newer version of DocuMind.',
+    action: 'Install the latest version.',
+  },
+  BACKUP_UNREADABLE: {
+    message: 'The backup could not be read. Your library was not changed.',
+    action: 'Check that its drive is connected, then try again.',
+  },
+  BACKUP_NOT_WRITTEN: {
+    message: 'The backup could not be written to this folder.',
+    action: 'Check that the drive is connected and that you may write to it, then try again.',
+  },
+  BACKUP_INSIDE: {
+    message: 'A backup inside the folder of DocuMind would not protect your library.',
+    action: 'Choose another folder, best on another drive.',
   },
   DATABASE_NEWER: {
     message: 'Your library was created by a newer version of DocuMind.',

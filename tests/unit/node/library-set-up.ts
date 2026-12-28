@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { expect, onTestFinished, vi } from 'vitest';
+import { Backups } from '../../../src/core/backup/backups';
 import { ContentStore } from '../../../src/core/db/content-store';
 import { openDatabase } from '../../../src/core/db/database';
 import { jobs } from '../../../src/core/db/schema';
@@ -37,6 +38,8 @@ interface SetUpOptions {
   onNewFolder?: (folderId: number) => void;
   silenceLimitMs?: number;
   cancelLimitMs?: number;
+  /** Keeps the database in a file next to the originals, as in the application. */
+  isStored?: boolean;
 }
 
 /** A parser that gives one page for each paragraph of a file. `wait` runs before the answer. */
@@ -71,14 +74,21 @@ export async function setUpLibrary({
   pageLimitMs = 10_000,
   importLimit = 1,
   onNewFolder = () => undefined,
+  isStored = false,
   ...limits
 }: SetUpOptions = {}) {
   const folder = temporaryFolder();
   const source = join(folder, 'source');
   await mkdir(source);
   const db = openDatabase({
-    file: ':memory:',
+    file: isStored ? join(folder, 'library.db') : ':memory:',
     migrationsFolder: resolve(import.meta.dirname, '../../../drizzle'),
+  });
+  const backups = new Backups({
+    db,
+    store: new ContentStore(join(folder, 'originals')),
+    dataFolder: folder,
+    queue: () => queue,
   });
   const store = new ContentStore(join(folder, 'originals'));
   await store.prepare();
@@ -146,6 +156,7 @@ export async function setUpLibrary({
       chunk: chunking.job,
       embed: indexing.embedJob,
       ...(recognition ? { recognise: recognition.job } : {}),
+      backup: backups.job,
       cleanup: { lane: 'files', run: () => library.removeUnusedContent() },
     },
     laneLimit: (lane) => (lane === 'files' ? importLimit : 1),
@@ -156,10 +167,11 @@ export async function setUpLibrary({
     retryDelayMs: 1,
   });
   queue.start();
-  onTestFinished(async () => {
+  const close = async () => {
     await queue.stop();
     db.$client.close();
-  });
+  };
+  onTestFinished(close);
   const settled = () =>
     vi.waitFor(
       () => {
@@ -195,6 +207,8 @@ export async function setUpLibrary({
     library.issues().map(({ name, error, relatedName }) => [name, error.code, relatedName]);
   return {
     db,
+    folder,
+    backups,
     source,
     store,
     library,
@@ -203,6 +217,7 @@ export async function setUpLibrary({
     look,
     queue,
     settled,
+    close,
     write,
     add,
     documents,
