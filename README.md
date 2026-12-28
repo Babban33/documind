@@ -4,6 +4,8 @@ An offline document intelligence application for Windows and Linux. Documents, s
 
 DocuMind is in early development. Progress is tracked in the [milestones](https://github.com/Babban33/documind/milestones).
 
+Read [how to install it](docs/packaging.md), and [what it protects against](docs/security.md).
+
 ## Development
 
 Requires Node.js 24.15 or later.
@@ -25,6 +27,8 @@ npm run dev
 | `npm run licenses`      | Check dependency licences                                  |
 | `npm test`              | Run unit tests                                             |
 | `npm run test:e2e`      | Run end-to-end tests against the production build in `out` |
+| `npm run pack`          | Create the installers for this system in `release/`        |
+| `npm run test:packaged` | Test the packaged application                              |
 | `npm run pack:engine`   | Package the engine test application                        |
 | `npm run test:engine`   | Test the inference engine, unpackaged and packaged         |
 | `npm run bench:vectors` | Measure vector search speed                                |
