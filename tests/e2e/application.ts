@@ -27,6 +27,8 @@ interface Fixtures {
 export const launch = (userData: string, hasFakeAi = false) =>
   electron.launch({
     args: [
+      '-r',
+      join(import.meta.dirname, 'preload.cjs'),
       ...(hasFakeAi ? ['-r', join(fakeAi, 'hook.cjs')] : []),
       '.',
       `--user-data-dir=${userData}`,

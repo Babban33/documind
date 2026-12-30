@@ -4,7 +4,7 @@ import { chmod, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { moveFile } from '../move-file';
+import { moveFile, whileLocked } from '../move-file';
 
 export interface StoredContent {
   hash: string;
@@ -80,11 +80,11 @@ export class ContentStore {
     await this.prepare();
     const temporary = join(this.#incoming, randomUUID());
     try {
-      const { hash, size } = await copyFile(source, temporary, { signal });
+      const { hash, size } = await whileLocked(() => copyFile(source, temporary, { signal }));
       const target = this.pathOf(hash);
       if (!existsSync(target)) {
         await mkdir(join(this.folder, hash.slice(0, 2)), { recursive: true });
-        await chmod(temporary, 0o444);
+        await whileLocked(() => chmod(temporary, 0o444));
         await moveFile(temporary, target);
       }
       return { hash, size };
