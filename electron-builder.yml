@@ -22,6 +22,9 @@ files:
   # The engine for CPUs and Vulkan is enough. The files for CUDA would add 500 MB.
   - '!node_modules/@node-llama-cpp/*-cuda*/**'
   - '!node_modules/@node-llama-cpp/*-arm*/**'
+  # The engine for processors with AMX ends with an illegal instruction inside of Electron on Linux.
+  # Without it, llama.cpp takes the next best engine for the processor.
+  - '!node_modules/@node-llama-cpp/linux-*/bins/*/libggml-cpu-sapphirerapids.so'
   # The source of llama.cpp, which is only needed to compile it.
   - '!node_modules/node-llama-cpp/llama/gitRelease.bundle'
   - '!node_modules/better-sqlite3/{deps,src}/**'
