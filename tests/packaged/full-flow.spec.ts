@@ -52,6 +52,13 @@ test('the packaged application does all of its work on this computer', async () 
   };
   await expect.poll(() => search(app)).toBe('notes.md');
 
+  const load = async (from: PackagedApp) => {
+    const [conversation] = await from.request<ConversationItem[]>('chat.list');
+    const conversationId = conversation?.id ?? 0;
+    return (await from.request<Conversation>('chat.get', { conversationId })).messages;
+  };
+  const lastStatus = async (from: PackagedApp) => (await load(from)).at(-1)?.status;
+
   const { window } = app;
   const answer = window.getByRole('article', { name: 'Answer' }).last();
   const ask = async (question: string) => {
@@ -60,21 +67,20 @@ test('the packaged application does all of its work on this computer', async () 
   };
   await window.getByRole('button', { name: 'Chat', exact: true }).click();
   await ask('Show the amount of each product in the orders as a bar chart.');
-  await expect(answer.locator('canvas, svg[role=img]').first()).toBeVisible(slow);
-  await expect(answer).toContainText('saxophone');
+  await expect(answer).toContainText('saxophone', slow);
+  await expect(answer.locator('canvas, svg[role=img]').first()).toBeVisible();
   await ask('How much does one telescope cost?');
   await expect(answer).toContainText(/1[.,]?310/, slow);
   await answer.getByRole('button', { name: 'Source 1: invoice.pdf, Page 1' }).click(slow);
   await expect(window.getByText('One telescope costs 1310').first()).toBeVisible();
+  // The source can be opened while the answer is still being written.
+  await expect.poll(() => lastStatus(app), slow).toBe('complete');
   await app.close();
 
   const again = await start(executable, [`--user-data-dir=${userData}`]);
   await findDocuments(again);
   expect(await search(again)).toBe('notes.md');
-  const [conversation] = await again.request<ConversationItem[]>('chat.list');
-  const { messages } = await again.request<Conversation>('chat.get', {
-    conversationId: conversation?.id ?? 0,
-  });
+  const messages = await load(again);
   expect(messages).toHaveLength(4);
   expect(messages[3]).toMatchObject({ status: 'complete' });
   expect(messages[3]?.text).toMatch(/1[.,]?310/);
