@@ -57,6 +57,7 @@ export default defineConfig(
             'scripts/*.js',
             'benchmarks/*.js',
             'tests/engine/app/*.js',
+            'tests/e2e/*.cjs',
           ],
         },
         tsconfigRootDir: import.meta.dirname,
