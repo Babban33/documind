@@ -78,6 +78,13 @@
       "when": 1798470350235,
       "tag": "0010_insights",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798482789435,
+      "tag": "0011_remove-unused-table",
+      "breakpoints": true
     }
   ]
 }
