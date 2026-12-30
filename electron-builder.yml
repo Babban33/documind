@@ -1,0 +1,78 @@
+appId: io.github.babban33.documind
+productName: DocuMind
+copyright: DocuMind contributors
+electronDist: node_modules/electron/dist
+directories:
+  output: release
+  buildResources: build
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+
+# Only packages that the main processes load at run time are in `dependencies`. The build already
+# copied everything else into `out`.
+# Do not add `files` below `win` or `linux`: a list without a positive pattern there includes the whole
+# folder, with the model weights.
+files:
+  - out/main/**
+  - out/preload/**
+  - out/renderer/**
+  - drizzle/**
+  - package.json
+  - '!**/*.{map,md,markdown,d.ts,d.mts,d.cts}'
+  - '!**/{test,tests,__tests__,example,examples}/**'
+  # The engine for CPUs and Vulkan is enough. The files for CUDA would add 500 MB.
+  - '!node_modules/@node-llama-cpp/*-cuda*/**'
+  - '!node_modules/@node-llama-cpp/*-arm*/**'
+  # The engine for processors with AMX ends with an illegal instruction inside of Electron on Linux.
+  # Without it, llama.cpp takes the next best engine for the processor.
+  - '!node_modules/@node-llama-cpp/linux-*/bins/*/libggml-cpu-sapphirerapids.so'
+  # The source of llama.cpp, which is only needed to compile it.
+  - '!node_modules/node-llama-cpp/llama/gitRelease.bundle'
+  - '!node_modules/better-sqlite3/{deps,src}/**'
+  - '!node_modules/better-sqlite3/prebuilds/**'
+  - node_modules/better-sqlite3/prebuilds/${platform}-${arch}.node
+  # Only the newer form of these files is used.
+  - '!node_modules/pdfjs-dist/{build,web,types,image_decoders,legacy/web,legacy/image_decoders}/**'
+  - '!node_modules/pdfjs-dist/legacy/build/*.min.mjs'
+  - '!node_modules/tesseract.js-core/tesseract-core*'
+  - node_modules/tesseract.js-core/tesseract-core-simd-lstm.*
+  - '!node_modules/@tesseract.js-data/eng/4.0.0/**'
+  - '!node_modules/mammoth/mammoth.browser*'
+
+asar: true
+# Native code cannot be loaded from inside of an archive.
+asarUnpack:
+  - '**/*.{node,dll,so}'
+  - node_modules/node-llama-cpp/**
+  - node_modules/@node-llama-cpp/**
+npmRebuild: false
+
+extraFiles:
+  - from: out/THIRD-PARTY-NOTICES.txt
+    to: THIRD-PARTY-NOTICES.txt
+
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+
+win:
+  target: nsis
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  # The library belongs to the user, so it stays when the application is removed.
+  deleteAppDataOnUninstall: false
+  differentialPackage: false
+
+linux:
+  target: [AppImage, deb]
+  executableName: documind
+  category: Office
+  maintainer: DocuMind contributors
+  synopsis: Offline document intelligence
+
+publish: null

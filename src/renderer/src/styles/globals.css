@@ -1,0 +1,82 @@
+@import '@fontsource-variable/inter';
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-*: initial;
+  --color-primary: light-dark(#4f46e5, #8b87f5);
+  --color-primary-strong: light-dark(#3730a3, #a9a6f8);
+  --color-on-primary: light-dark(#ffffff, #14132b);
+  --color-primary-soft: light-dark(#eef2ff, #262649);
+  --color-on-primary-soft: light-dark(#3730a3, #d3d2fd);
+
+  --color-background: light-dark(#f8fafc, #12161f);
+  --color-surface: light-dark(#ffffff, #1a202c);
+  --color-surface-subtle: light-dark(#f1f5f9, #232a38);
+  --color-text: light-dark(#0f172a, #e8ecf3);
+  --color-text-muted: light-dark(#556378, #a3aec0);
+  --color-border: light-dark(#e2e8f0, #2f3848);
+  --color-border-strong: light-dark(#8291a7, #69768b);
+
+  /* Marks text that comes from the user's own documents, and nothing else. */
+  --color-evidence: light-dark(#fde68a, #705a10);
+  --color-on-evidence: light-dark(#422006, #fff4cc);
+
+  --color-success: light-dark(#12783a, #6bd694);
+  --color-warning: light-dark(#92560a, #f0bd62);
+  --color-danger: light-dark(#c42121, #fb9292);
+  --color-danger-soft: light-dark(#fee2e2, #462026);
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    overflow: hidden;
+    background: var(--color-background);
+    color: var(--color-text);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button:not(:disabled),
+  select,
+  [role='treeitem'],
+  [role='menuitem'] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  mark {
+    border-radius: 2px;
+    background: var(--color-evidence);
+    color: var(--color-on-evidence);
+  }
+
+  dialog::backdrop {
+    background: rgb(15 23 42 / 0.45);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

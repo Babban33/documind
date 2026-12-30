@@ -1,0 +1,65 @@
+name: Package
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  # Keeps the installers for download.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Installers (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      DOCUMIND_TEST_INSTALL: 1
+      # The runners have no FUSE, which an AppImage otherwise needs.
+      APPIMAGE_EXTRACT_AND_RUN: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run postinstall
+      - run: npm run pack
+      # A newer version, to test an update.
+      - run: npx electron-builder --publish never -c.extraMetadata.version=0.1.1 -c.directories.output=release/update
+        # PowerShell splits these options at their dots.
+        shell: bash
+      - name: Install, update and remove (Windows)
+        if: runner.os == 'Windows'
+        run: npm run test:packaged
+      # Runs before the next step, because the package has to bring its own permission for the sandbox.
+      - name: Install, update and remove (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum npm run test:packaged -- installer --grep-invert AppImage
+      - name: Allow the Chromium sandbox
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Run without an installation (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum npm run test:packaged -- --grep-invert "new installation"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: installers-${{ matrix.os }}
+          path: |
+            release/DocuMind-*
+          retention-days: 7

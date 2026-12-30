@@ -1,0 +1,24 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "types": ["node"],
+    "paths": { "@shared/*": ["./src/shared/*"] },
+    "tsBuildInfoFile": "./node_modules/.cache/tsc/node.tsbuildinfo"
+  },
+  "include": [
+    "*.config.ts",
+    "src/main/**/*.ts",
+    "src/preload/**/*.ts",
+    "src/core/**/*.ts",
+    "src/parser/**/*.ts",
+    "src/ai/**/*.ts",
+    "src/shared/**/*.ts",
+    "src/node-shared/**/*.ts",
+    "tests/unit/node/**/*.ts",
+    "tests/e2e/**/*.ts",
+    "tests/engine/**/*.ts",
+    "tests/packaged/**/*.ts",
+    "tests/performance/**/*.ts"
+  ]
+}
