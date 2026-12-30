@@ -27,6 +27,9 @@
 
 - Only 64-bit x86 with Windows or Linux. macOS is not supported.
 - Graphics cards with their own memory were not tested. CUDA is not included; such cards use Vulkan.
+- On Linux, the AMX instructions of some Xeon processors are not used, because the engine for them
+  crashes. The packages leave it out. When you start the application from its source on such a
+  computer, delete `libggml-cpu-sapphirerapids.so` below `node_modules/@node-llama-cpp`.
 - With more than about 300,000 passages, search by meaning becomes slower than half a second.
 - The installers are not signed ([packaging](packaging.md#the-windows-warning)).
 - The library and its backups are not encrypted. More limits of the protection are in
